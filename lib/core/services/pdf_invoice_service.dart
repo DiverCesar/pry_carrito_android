@@ -163,7 +163,7 @@ class PdfInvoiceService {
     // Pie de página
     streamBuf
       ..writeln('0.361 0.361 0.400 rg')
-      ..writeln('BT /F1 9 Tf 135 42 Td (${_escapePdfText("Gracias por tu compra en HTMLStore · Comprobante v1.2.2")}) Tj ET');
+      ..writeln('BT /F1 9 Tf 135 42 Td (${_escapePdfText("Gracias por tu compra en HTMLStore · Comprobante v1.2.4")}) Tj ET');
 
     final streamBytes = latin1.encode(streamBuf.toString());
     final streamStr = latin1.decode(streamBytes);

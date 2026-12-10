@@ -2,12 +2,17 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:provider/provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pry_carrito_android/core/constants/app_constants.dart';
 import 'package:pry_carrito_android/core/errors/app_exception.dart';
+import 'package:pry_carrito_android/core/services/biometric_service.dart';
+import 'package:pry_carrito_android/core/services/fcm_service.dart';
 import 'package:pry_carrito_android/core/services/haptic_helper.dart';
 import 'package:pry_carrito_android/core/services/hardware_bridge_service.dart';
+import 'package:pry_carrito_android/core/services/location_service.dart';
+import 'package:pry_carrito_android/core/services/notification_service.dart';
 import 'package:pry_carrito_android/core/services/pdf_invoice_service.dart';
 import 'package:pry_carrito_android/core/theme/app_theme.dart';
 import 'package:pry_carrito_android/core/utils/password_hasher.dart';
@@ -16,18 +21,103 @@ import 'package:pry_carrito_android/domain/entities/app_user.dart';
 import 'package:pry_carrito_android/domain/entities/order.dart';
 import 'package:pry_carrito_android/domain/entities/product.dart';
 import 'package:pry_carrito_android/domain/entities/push_notification_item.dart';
+import 'package:pry_carrito_android/domain/repositories/auth_repository.dart';
 import 'package:pry_carrito_android/domain/repositories/catalog_repository.dart';
 import 'package:pry_carrito_android/domain/repositories/order_repository.dart';
 import 'package:pry_carrito_android/domain/usecases/place_order_usecase.dart';
 import 'package:pry_carrito_android/domain/usecases/update_order_status_usecase.dart';
+import 'package:pry_carrito_android/presentation/viewmodels/auth_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/cart_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/notification_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/order_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/store_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/theme_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/views/product_detail/product_detail_view.dart';
+import 'package:pry_carrito_android/presentation/views/settings/settings_view.dart';
 import 'package:pry_carrito_android/presentation/widgets/product_card.dart';
 import 'package:pry_carrito_android/routes/app_routes.dart';
+
+class _FakeHardwareService extends HardwareBridgeService {
+  @override
+  Future<HardwareSpecs> getHardwareSpecs() async => HardwareSpecs.fallback();
+
+  @override
+  Future<bool> areNotificationsEnabled() async => true;
+}
+
+class _FakeFcmService extends FcmService {
+  _FakeFcmService() : super(notificationService: NotificationService());
+
+  @override
+  Future<CloudDiagnosticResult> runDiagnostics() async =>
+      const CloudDiagnosticResult(
+        connected: true,
+        projectId: 'htmlstore-espe-movil',
+        firestoreActive: true,
+        fcmToken: 'test-token',
+        permissionGranted: true,
+      );
+}
+
+class _FakeAuthRepo implements AuthRepository {
+  AppUser? activeUser;
+
+  @override
+  Future<void> seedDefaultAccounts() async {}
+
+  @override
+  Future<AppUser?> getCurrentSessionUser() async => activeUser;
+
+  @override
+  Future<AppUser> login({required String email, required String password}) async =>
+      activeUser!;
+
+  @override
+  Future<AppUser> signInWithGoogle() async => activeUser!;
+
+  @override
+  Future<AppUser> register({
+    required String name,
+    required String email,
+    required String password,
+    required String phone,
+    required String address,
+    String? avatarPath,
+  }) async =>
+      activeUser!;
+
+  @override
+  Future<void> sendPasswordResetEmail(String email) async {}
+
+  @override
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {}
+
+  @override
+  Future<void> updateFcmToken(String userId, String token) async {}
+
+  @override
+  Future<AppUser> updateProfile(AppUser user) async {
+    activeUser = user;
+    return user;
+  }
+
+  @override
+  Future<void> deleteAccount(String userId, {String? currentPassword}) async {
+    activeUser = null;
+  }
+
+  @override
+  Future<void> logout() async {
+    activeUser = null;
+  }
+
+  @override
+  Future<List<AppUser>> getAllUsers() async =>
+      activeUser == null ? [] : [activeUser!];
+}
 
 class _FakeRestApi extends RestApiDatasource {
   _FakeRestApi({required this.internetAvailable});
@@ -412,8 +502,8 @@ void main() {
     expect(HapticHelper.enabled, isFalse);
   });
 
-  test('PdfInvoiceService genera factura con tildes WinAnsi y versión 1.2.2+3', () {
-    expect(AppConstants.appVersion, '1.2.2+3');
+  test('PdfInvoiceService genera factura con tildes WinAnsi y versión 1.2.4+4', () {
+    expect(AppConstants.appVersion, '1.2.4+4');
     final user = AppUser(
       id: 'u1',
       name: 'César Galarza',
@@ -455,5 +545,65 @@ void main() {
     expect(decoded.contains('César Galarza'), isTrue);
     expect(decoded.contains('Edición Pokémon Escarlata'), isTrue);
     expect(decoded.contains('Envío a domicilio'), isTrue);
+  });
+
+  testWidgets('SettingsView edita perfil y teléfono sin errores de dependents al cerrar modal', (tester) async {
+    SharedPreferences.setMockInitialValues({});
+    final authRepo = _FakeAuthRepo()
+      ..activeUser = AppUser(
+        id: 'u_google',
+        name: 'Diver César',
+        email: 'diver.cesar123@gmail.com',
+        phone: '',
+        address: 'Grupo Febres Cordero, Sangolquí',
+        role: 'customer',
+        authProvider: 'google.com',
+        createdAt: DateTime(2026, 12, 10),
+      );
+
+    final fcm = _FakeFcmService();
+    final hardware = _FakeHardwareService();
+    final themeVm = ThemeViewModel();
+    final authVm = AuthViewModel(
+      authRepository: authRepo,
+      hardwareService: hardware,
+      biometricService: BiometricService(),
+      locationService: LocationService(),
+      fcmService: fcm,
+    );
+    await authVm.initialize();
+
+    await tester.pumpWidget(
+      MultiProvider(
+        providers: [
+          Provider<FcmService>.value(value: fcm),
+          Provider<HardwareBridgeService>.value(value: hardware),
+          ChangeNotifierProvider<ThemeViewModel>.value(value: themeVm),
+          ChangeNotifierProvider<AuthViewModel>.value(value: authVm),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark(),
+          home: const SettingsView(),
+        ),
+      ),
+    );
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 300));
+
+    await tester.tap(find.text('Editar perfil y foto'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
+
+    await tester.enterText(
+      find.widgetWithText(TextField, 'Teléfono'),
+      '0995572799',
+    );
+    await tester.tap(find.text('Guardar cambios'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+
+    expect(tester.takeException(), isNull);
+    expect(authVm.currentUser?.phone, '0995572799');
+    expect(find.text('Perfil y dirección actualizados.'), findsOneWidget);
   });
 }

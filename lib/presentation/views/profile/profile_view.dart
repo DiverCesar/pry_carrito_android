@@ -47,17 +47,31 @@ class ProfileView extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.photo_camera_outlined),
                 title: const Text('Tomar foto'),
-                onTap: () {
+                onTap: () async {
                   Navigator.of(sheetCtx).pop();
-                  authVm.updateAvatar(ImageSource.camera);
+                  await authVm.updateAvatar(ImageSource.camera);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Foto de perfil actualizada.'),
+                      ),
+                    );
+                  }
                 },
               ),
               ListTile(
                 leading: const Icon(Icons.photo_library_outlined),
                 title: const Text('Elegir de galería'),
-                onTap: () {
+                onTap: () async {
                   Navigator.of(sheetCtx).pop();
-                  authVm.updateAvatar(ImageSource.gallery);
+                  await authVm.updateAvatar(ImageSource.gallery);
+                  if (context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Foto de perfil actualizada.'),
+                      ),
+                    );
+                  }
                 },
               ),
             ],
@@ -72,78 +86,26 @@ class ProfileView extends StatelessWidget {
     AuthViewModel authVm,
     AppUser user,
   ) async {
-    final addressCtrl = TextEditingController(text: user.address);
-    var locating = false;
-
-    await showModalBottomSheet<void>(
+    final newAddress = await showModalBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.lg,
-            AppSpacing.lg,
-            MediaQuery.viewInsetsOf(ctx).bottom + AppSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Dirección de entrega',
-                style: Theme.of(ctx).textTheme.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: addressCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Dirección guardada',
-                  prefixIcon: Icon(Icons.place_outlined),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: locating
-                      ? null
-                      : () async {
-                          setModalState(() => locating = true);
-                          final res = await authVm.fetchCurrentGpsAddress();
-                          if (res.success && (res.address ?? '').isNotEmpty) {
-                            addressCtrl.text = res.address!;
-                          }
-                          if (ctx.mounted) {
-                            setModalState(() => locating = false);
-                          }
-                        },
-                  icon: const Icon(Icons.my_location_rounded),
-                  label: const Text('Usar mi ubicación actual'),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              FilledButton(
-                onPressed: () async {
-                  await authVm.updateProfileInfo(
-                    name: user.name,
-                    phone: user.phone,
-                    address: addressCtrl.text.trim(),
-                  );
-                  if (sheetCtx.mounted) {
-                    Navigator.of(sheetCtx).pop();
-                  }
-                },
-                child: const Text('Guardar dirección'),
-              ),
-            ],
-          ),
-        ),
+      builder: (_) => _AddressEditSheet(
+        initialAddress: user.address,
+        authVm: authVm,
       ),
     );
-    addressCtrl.dispose();
+    if (newAddress == null || !context.mounted) return;
+    await authVm.updateProfileInfo(
+      name: user.name,
+      phone: user.phone,
+      address: newAddress,
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Dirección de entrega guardada.')),
+      );
+    }
   }
 
   @override
@@ -320,6 +282,102 @@ class ProfileView extends StatelessWidget {
                 Navigator.of(context).pushNamed(SettingsView.routeName),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _AddressEditSheet extends StatefulWidget {
+  const _AddressEditSheet({
+    required this.initialAddress,
+    required this.authVm,
+  });
+
+  final String initialAddress;
+  final AuthViewModel authVm;
+
+  @override
+  State<_AddressEditSheet> createState() => _AddressEditSheetState();
+}
+
+class _AddressEditSheetState extends State<_AddressEditSheet> {
+  late final TextEditingController _addressCtrl;
+  bool _locating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _addressCtrl = TextEditingController(text: widget.initialAddress);
+  }
+
+  @override
+  void dispose() {
+    _addressCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _locate() async {
+    setState(() => _locating = true);
+    final res = await widget.authVm.fetchCurrentGpsAddress();
+    if (!mounted) return;
+    if (res.success && (res.address ?? '').isNotEmpty) {
+      _addressCtrl.text = res.address!;
+    }
+    setState(() => _locating = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        MediaQuery.viewInsetsOf(context).bottom + AppSpacing.lg,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Dirección de entrega',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _addressCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Dirección guardada',
+                prefixIcon: Icon(Icons.place_outlined),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _locating ? null : _locate,
+                icon: _locating
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location_rounded),
+                label: const Text('Usar mi ubicación actual'),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            FilledButton(
+              onPressed: () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                Navigator.of(context).pop(_addressCtrl.text.trim());
+              },
+              child: const Text('Guardar dirección'),
+            ),
+          ],
+        ),
       ),
     );
   }

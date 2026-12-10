@@ -65,21 +65,36 @@ class OrdersView extends StatelessWidget {
           order: order,
           nextStatus: 'En preparación',
         );
-        await notifVm.refresh();
+        await notifVm.refresh(user: actor);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Pedido marcado en preparación.')),
+          );
+        }
       case _OrderMenuAction.statusReady:
         await orderVm.advanceOrderStatus(
           actor: actor,
           order: order,
           nextStatus: 'Listo',
         );
-        await notifVm.refresh();
+        await notifVm.refresh(user: actor);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Pedido marcado como listo.')),
+          );
+        }
       case _OrderMenuAction.statusDelivered:
         await orderVm.advanceOrderStatus(
           actor: actor,
           order: order,
           nextStatus: 'Entregado',
         );
-        await notifVm.refresh();
+        await notifVm.refresh(user: actor);
+        if (context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Pedido marcado como entregado.')),
+          );
+        }
     }
   }
 

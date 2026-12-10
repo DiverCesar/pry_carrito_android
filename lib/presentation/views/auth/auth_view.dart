@@ -121,46 +121,14 @@ class _AuthViewState extends State<AuthView> {
   }
 
   Future<void> _showForgotPasswordDialog() async {
-    final resetCtrl = TextEditingController(text: _emailCtrl.text.trim());
-    final confirmed = await showDialog<bool>(
+    final email = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Recuperar contraseña'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Ingresa tu correo y te enviaremos un enlace para restablecer tu clave.',
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: resetCtrl,
-              keyboardType: TextInputType.emailAddress,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Correo electrónico',
-                prefixIcon: Icon(Icons.mail_outline_rounded),
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Enviar enlace'),
-          ),
-        ],
+      builder: (_) => _ForgotPasswordDialog(
+        initialEmail: _emailCtrl.text.trim(),
       ),
     );
 
-    final email = resetCtrl.text.trim();
-    resetCtrl.dispose();
-    if (confirmed != true || !mounted) return;
+    if (email == null || email.isEmpty || !mounted) return;
 
     try {
       await context.read<AuthViewModel>().sendPasswordResetEmail(email);
@@ -489,4 +457,65 @@ class _GoogleGPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
+}
+
+class _ForgotPasswordDialog extends StatefulWidget {
+  const _ForgotPasswordDialog({required this.initialEmail});
+
+  final String initialEmail;
+
+  @override
+  State<_ForgotPasswordDialog> createState() => _ForgotPasswordDialogState();
+}
+
+class _ForgotPasswordDialogState extends State<_ForgotPasswordDialog> {
+  late final TextEditingController _resetCtrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _resetCtrl = TextEditingController(text: widget.initialEmail);
+  }
+
+  @override
+  void dispose() {
+    _resetCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Recuperar contraseña'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Ingresa tu correo y te enviaremos un enlace para restablecer tu clave.',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _resetCtrl,
+            keyboardType: TextInputType.emailAddress,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Correo electrónico',
+              prefixIcon: Icon(Icons.mail_outline_rounded),
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(_resetCtrl.text.trim()),
+          child: const Text('Enviar enlace'),
+        ),
+      ],
+    );
+  }
 }

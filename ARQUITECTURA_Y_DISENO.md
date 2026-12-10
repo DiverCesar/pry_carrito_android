@@ -1,8 +1,8 @@
-# Arquitectura y Diseño Técnico — HTMLStore `v1.2.2` (`pry_carrito_android`)
+# Arquitectura y Diseño Técnico — HTMLStore `v1.2.4` (`pry_carrito_android`)
 
 ## 1. Estructura y Versión del Proyecto
 
-- **Versión:** `1.2.2+3` (`HTMLStore v1.2.2 (Build 3)`)
+- **Versión:** `1.2.4+4` (`HTMLStore v1.2.4 (Build 4)`)
 - **Paquete Android (`applicationId`):** `com.htmlstore.pry_carrito_android`
 - **Arquitectura:** Clean Architecture (`core`, `domain`, `data`, `presentation`, `routes`) + **MVVM (`Provider`)** + **Firebase Cloud (`htmlstore-espe-movil`)**.
 
@@ -11,7 +11,7 @@ lib/
 ├── assets/img/            # Logos, banners PNG, categorías, productos PNG
 ├── core/
 │   ├── constants/
-│   │   └── app_constants.dart      # Versión 1.2.2+3, IVA 15%, estados de pedido, tópico htmlstore_offers
+│   │   └── app_constants.dart      # Versión 1.2.4+4, IVA 15%, estados de pedido, tópico htmlstore_offers
 │   ├── errors/
 │   │   └── app_exception.dart      # ValidationException, AuthException
 │   ├── services/
@@ -83,11 +83,11 @@ lib/
 
 Accesible desde el ícono de engranaje en el `AppBar` de `ProfileView` (`SettingsView.routeName = '/settings'`), organizada en 5 secciones:
 
-1. **Cuenta y seguridad:** Edición de perfil y foto, dirección predeterminada con GPS, cambio de contraseña (cuando el proveedor es `password`), confirmación biométrica para compras, cierre de sesión y eliminación de cuenta.
+1. **Cuenta y seguridad:** Edición de perfil y foto (`_EditProfileSheet` con `State.dispose()` seguro), dirección predeterminada con GPS, cambio de contraseña (`_ChangePasswordDialog`), confirmación biométrica para compras, cierre de sesión y eliminación de cuenta (`_DeleteAccountDialog`), todos con confirmación explícita vía `SnackBar`.
 2. **Apariencia y experiencia:** Selector de tema (`Sistema`, `Claro`, `Oscuro`) y switch de **Respuesta háptica** (`HapticHelper.enabled`).
 3. **Notificaciones:** Estado en vivo del permiso del sistema con acceso directo a ajustes de Android (`openAppNotificationSettings`) y switch de **Ofertas y promociones** (`subscribeToTopic('htmlstore_offers')`).
 4. **Almacenamiento y datos:** Limpieza de caché y comprobantes PDF temporales en `getTemporaryDirectory()` reportando espacio liberado.
-5. **Estado de la nube y acerca de:** Ping real a servidor Firestore (`Source.server`), indicador verde/rojo (`Conectado a Firebase` / `Sin conexión a la nube`), Project ID, estado de FCM (`getToken()` + `register()`), botón **Copiar token FCM** y versión `HTMLStore v1.2.2 (Build 3)`.
+5. **Estado de la nube y acerca de:** Ping real a servidor Firestore (`Source.server`), indicador verde/rojo (`Conectado a Firebase` / `Sin conexión a la nube`), Project ID, estado de FCM (`getToken()` + `register()`), botón **Copiar token FCM** y versión `HTMLStore v1.2.4 (Build 4)`.
 
 ---
 
@@ -126,17 +126,18 @@ No issues found!
 00:00 +3: ThemeViewModel persiste y restaura ThemeMode
 00:00 +4: AppRoutes valida argumentos obligatorios en /product-detail
 00:00 +5: ProductCard alterna favoritos al doble toque y abre menú contextual
-00:10 +6: OrderViewModel verifica internet real sin depender de 10.0.2.2
-00:10 +7: NotificationViewModel elimina, restaura y marca como leída correctamente
-00:10 +8: ThemeViewModel persiste hapticsEnabled y sincroniza HapticHelper
-00:10 +9: PdfInvoiceService genera factura con tildes WinAnsi y versión 1.2.2+3
-00:11 +10: All tests passed!
+00:03 +6: OrderViewModel verifica internet real sin depender de 10.0.2.2
+00:03 +7: NotificationViewModel elimina, restaura y marca como leída correctamente
+00:03 +8: ThemeViewModel persiste hapticsEnabled y sincroniza HapticHelper
+00:03 +9: PdfInvoiceService genera factura con tildes WinAnsi y versión 1.2.4+4
+00:03 +10: SettingsView edita perfil y teléfono sin errores de dependents al cerrar modal
+00:05 +11: All tests passed!
 ```
 
 ### 5.3 Compilación APK Debug (`flutter build apk --debug --no-pub`)
 
 ```text
-Running Gradle task 'assembleDebug'...                            378.8s
+Running Gradle task 'assembleDebug'...                            162.1s
 ✓ Built build/app/outputs/flutter-apk/app-debug.apk
-177939061 build/app/outputs/flutter-apk/app-debug.apk
+177945117 build/app/outputs/flutter-apk/app-debug.apk
 ```

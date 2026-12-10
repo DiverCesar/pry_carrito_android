@@ -71,47 +71,19 @@ class _StoreViewState extends State<StoreView> {
     StoreViewModel storeVm,
     Product product,
   ) async {
-    final ctrl = TextEditingController(text: '${product.stock}');
     final nextStock = await showDialog<int>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Actualizar stock'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(product.name),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: ctrl,
-              keyboardType: TextInputType.number,
-              autofocus: true,
-              decoration: const InputDecoration(
-                labelText: 'Unidades disponibles',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () {
-              final parsed = int.tryParse(ctrl.text.trim());
-              if (parsed != null && parsed >= 0) {
-                Navigator.of(dialogContext).pop(parsed);
-              }
-            },
-            child: const Text('Guardar'),
-          ),
-        ],
-      ),
+      builder: (_) => _StockEditDialog(product: product),
     );
-    ctrl.dispose();
     if (nextStock == null || !context.mounted) return;
     await storeVm.updateProductStock(product, nextStock);
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Stock de ${product.name} actualizado a $nextStock.'),
+        ),
+      );
+    }
   }
 
   Future<void> _confirmDelete(
@@ -138,6 +110,11 @@ class _StoreViewState extends State<StoreView> {
     );
     if (confirmed == true && context.mounted) {
       await storeVm.deleteProduct(product.id);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${product.name} eliminado del catálogo.')),
+        );
+      }
     }
   }
 
@@ -427,6 +404,69 @@ class _StoreViewState extends State<StoreView> {
           ],
         ),
       ),
+    );
+  }
+}
+
+class _StockEditDialog extends StatefulWidget {
+  const _StockEditDialog({required this.product});
+
+  final Product product;
+
+  @override
+  State<_StockEditDialog> createState() => _StockEditDialogState();
+}
+
+class _StockEditDialogState extends State<_StockEditDialog> {
+  late final TextEditingController _ctrl;
+
+  @override
+  void initState() {
+    super.initState();
+    _ctrl = TextEditingController(text: '${widget.product.stock}');
+  }
+
+  @override
+  void dispose() {
+    _ctrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Actualizar stock'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(widget.product.name),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _ctrl,
+            keyboardType: TextInputType.number,
+            autofocus: true,
+            decoration: const InputDecoration(
+              labelText: 'Unidades disponibles',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () {
+            final parsed = int.tryParse(_ctrl.text.trim());
+            if (parsed != null && parsed >= 0) {
+              Navigator.of(context).pop(parsed);
+            }
+          },
+          child: const Text('Guardar'),
+        ),
+      ],
     );
   }
 }

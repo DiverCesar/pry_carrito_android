@@ -142,7 +142,7 @@ class _CartViewState extends State<CartView> {
     String userName,
   ) async {
     final user = context.read<AuthViewModel>().currentUser;
-    await showDialog<void>(
+    final shareAfterClose = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
         title: const Text('Pedido confirmado'),
@@ -164,29 +164,27 @@ class _CartViewState extends State<CartView> {
         actions: [
           if (user != null)
             TextButton.icon(
-              onPressed: () async {
-                Navigator.of(dialogContext).pop();
-                final res = await orderVm.shareInvoice(order: order, user: user);
-                if (!res.ok && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        res.errorMessage ?? 'No se pudo compartir el PDF.',
-                      ),
-                    ),
-                  );
-                }
-              },
+              onPressed: () => Navigator.of(dialogContext).pop(true),
               icon: const Icon(Icons.picture_as_pdf_outlined),
               label: const Text('Compartir PDF'),
             ),
           FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
+            onPressed: () => Navigator.of(dialogContext).pop(false),
             child: const Text('Listo'),
           ),
         ],
       ),
     );
+    if (shareAfterClose == true && user != null && context.mounted) {
+      final res = await orderVm.shareInvoice(order: order, user: user);
+      if (!res.ok && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(res.errorMessage ?? 'No se pudo compartir el PDF.'),
+          ),
+        );
+      }
+    }
     if (context.mounted) {
       Navigator.of(context).pop();
     }

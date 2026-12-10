@@ -58,166 +58,51 @@ class _SettingsViewState extends State<SettingsView> {
     AuthViewModel authVm,
     AppUser user,
   ) async {
-    final nameCtrl = TextEditingController(text: user.name);
-    final phoneCtrl = TextEditingController(text: user.phone);
-    final addressCtrl = TextEditingController(text: user.address);
-    var locating = false;
-
-    await showModalBottomSheet<void>(
+    final result = await showModalBottomSheet<_EditProfileResult>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
-      builder: (sheetCtx) => StatefulBuilder(
-        builder: (ctx, setModalState) => Padding(
-          padding: EdgeInsets.fromLTRB(
-            AppSpacing.lg,
-            AppSpacing.lg,
-            AppSpacing.lg,
-            MediaQuery.viewInsetsOf(ctx).bottom + AppSpacing.lg,
-          ),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text(
-                'Editar perfil y dirección',
-                style: Theme.of(ctx).textTheme.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              Row(
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(sheetCtx).pop();
-                      authVm.updateAvatar(ImageSource.camera);
-                    },
-                    icon: const Icon(Icons.photo_camera_outlined),
-                    label: const Text('Cámara'),
-                  ),
-                  const SizedBox(width: AppSpacing.sm),
-                  OutlinedButton.icon(
-                    onPressed: () {
-                      Navigator.of(sheetCtx).pop();
-                      authVm.updateAvatar(ImageSource.gallery);
-                    },
-                    icon: const Icon(Icons.photo_library_outlined),
-                    label: const Text('Galería'),
-                  ),
-                ],
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Nombre'),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Teléfono'),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: addressCtrl,
-                maxLines: 2,
-                decoration: const InputDecoration(
-                  labelText: 'Dirección predeterminada',
-                ),
-              ),
-              const SizedBox(height: AppSpacing.sm),
-              Align(
-                alignment: Alignment.centerLeft,
-                child: OutlinedButton.icon(
-                  onPressed: locating
-                      ? null
-                      : () async {
-                          setModalState(() => locating = true);
-                          final res = await authVm.fetchCurrentGpsAddress();
-                          if (res.success && (res.address ?? '').isNotEmpty) {
-                            addressCtrl.text = res.address!;
-                          }
-                          if (ctx.mounted) {
-                            setModalState(() => locating = false);
-                          }
-                        },
-                  icon: const Icon(Icons.my_location_rounded),
-                  label: const Text('Usar mi ubicación actual'),
-                ),
-              ),
-              const SizedBox(height: AppSpacing.lg),
-              FilledButton(
-                onPressed: () async {
-                  await authVm.updateProfileInfo(
-                    name: nameCtrl.text.trim(),
-                    phone: phoneCtrl.text.trim(),
-                    address: addressCtrl.text.trim(),
-                  );
-                  if (sheetCtx.mounted) {
-                    Navigator.of(sheetCtx).pop();
-                  }
-                },
-                child: const Text('Guardar cambios'),
-              ),
-            ],
-          ),
-        ),
-      ),
+      builder: (_) => _EditProfileSheet(user: user, authVm: authVm),
     );
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
-    addressCtrl.dispose();
+    if (result == null || !context.mounted) return;
+
+    if (result.pickAvatarSource != null) {
+      await authVm.updateAvatar(result.pickAvatarSource!);
+      if (context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Foto de perfil actualizada.')),
+        );
+      }
+      return;
+    }
+
+    await authVm.updateProfileInfo(
+      name: result.name ?? user.name,
+      phone: result.phone ?? user.phone,
+      address: result.address ?? user.address,
+    );
+    if (context.mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Perfil y dirección actualizados.')),
+      );
+    }
   }
 
   Future<void> _showChangePasswordDialog(
     BuildContext context,
     AuthViewModel authVm,
   ) async {
-    final currentCtrl = TextEditingController();
-    final nextCtrl = TextEditingController();
-
-    final confirmed = await showDialog<bool>(
+    final result = await showDialog<_ChangePasswordPayload>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Cambiar contraseña'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: currentCtrl,
-              obscureText: true,
-              decoration: const InputDecoration(labelText: 'Contraseña actual'),
-            ),
-            const SizedBox(height: AppSpacing.md),
-            TextField(
-              controller: nextCtrl,
-              obscureText: true,
-              decoration: const InputDecoration(
-                labelText: 'Nueva contraseña (mín. 6 caracteres)',
-              ),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Actualizar'),
-          ),
-        ],
-      ),
+      builder: (_) => const _ChangePasswordDialog(),
     );
-
-    final curr = currentCtrl.text;
-    final next = nextCtrl.text;
-    currentCtrl.dispose();
-    nextCtrl.dispose();
-    if (confirmed != true || !context.mounted) return;
+    if (result == null || !context.mounted) return;
 
     try {
-      await authVm.changePassword(currentPassword: curr, newPassword: next);
+      await authVm.changePassword(
+        currentPassword: result.currentPassword,
+        newPassword: result.newPassword,
+      );
       if (!context.mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(content: Text('Contraseña actualizada correctamente.')),
@@ -235,52 +120,22 @@ class _SettingsViewState extends State<SettingsView> {
     AuthViewModel authVm,
     AppUser user,
   ) async {
-    final passwordCtrl = TextEditingController();
-    final confirmed = await showDialog<bool>(
+    final result = await showDialog<_DeleteAccountPayload>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Eliminar mi cuenta'),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'Esta acción eliminará tu cuenta y tus datos de perfil en Firebase y en este dispositivo.',
-            ),
-            if (user.isPasswordUser) ...[
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: passwordCtrl,
-                obscureText: true,
-                decoration: const InputDecoration(
-                  labelText: 'Confirma tu contraseña',
-                ),
-              ),
-            ],
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Eliminar'),
-          ),
-        ],
+      builder: (_) => _DeleteAccountDialog(
+        requirePassword: user.isPasswordUser,
       ),
     );
-
-    final pwd = passwordCtrl.text;
-    passwordCtrl.dispose();
-    if (confirmed != true || !context.mounted) return;
+    if (result == null || !result.confirmed || !context.mounted) return;
 
     try {
-      await authVm.deleteCurrentAccount(currentPassword: pwd);
+      await authVm.deleteCurrentAccount(currentPassword: result.password);
       if (!context.mounted) return;
       context.read<OrderViewModel>().bindToUser(null);
       context.read<NotificationViewModel>().bindToUser(null);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Cuenta eliminada correctamente.')),
+      );
       Navigator.of(context).pop();
     } catch (e) {
       if (!context.mounted) return;
@@ -379,15 +234,18 @@ class _SettingsViewState extends State<SettingsView> {
               value: user.biometricEnabled,
               onChanged: (value) async {
                 final ok = await authVm.toggleBiometricLock(value);
-                if (!ok && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'No se pudo validar tu biometría en el dispositivo.',
-                      ),
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? (value
+                              ? 'Confirmación biométrica activada.'
+                              : 'Confirmación biométrica desactivada.')
+                          : 'No se pudo validar tu biometría en el dispositivo.',
                     ),
-                  );
-                }
+                  ),
+                );
               },
             ),
             ListTile(
@@ -399,6 +257,9 @@ class _SettingsViewState extends State<SettingsView> {
                 if (!context.mounted) return;
                 context.read<OrderViewModel>().bindToUser(null);
                 context.read<NotificationViewModel>().bindToUser(null);
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('Sesión cerrada.')),
+                );
                 Navigator.of(context).pop();
               },
             ),
@@ -481,15 +342,18 @@ class _SettingsViewState extends State<SettingsView> {
               value: user.offersSubscribed,
               onChanged: (value) async {
                 final ok = await authVm.toggleOffersSubscription(value);
-                if (!ok && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text(
-                        'No se pudo actualizar la suscripción al tópico de ofertas.',
-                      ),
+                if (!context.mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(
+                      ok
+                          ? (value
+                              ? 'Suscrito a ofertas y promociones.'
+                              : 'Suscripción a ofertas desactivada.')
+                          : 'No se pudo actualizar la suscripción al tópico de ofertas.',
                     ),
-                  );
-                }
+                  ),
+                );
               },
             ),
           const Divider(height: AppSpacing.xl),
@@ -639,6 +503,309 @@ class _DiagnosticRow extends StatelessWidget {
           style: textTheme.bodyMedium?.copyWith(
             fontFeatures: const [FontFeature.tabularFigures()],
           ),
+        ),
+      ],
+    );
+  }
+}
+
+class _EditProfileResult {
+  const _EditProfileResult({
+    this.name,
+    this.phone,
+    this.address,
+    this.pickAvatarSource,
+  });
+
+  final String? name;
+  final String? phone;
+  final String? address;
+  final ImageSource? pickAvatarSource;
+}
+
+class _EditProfileSheet extends StatefulWidget {
+  const _EditProfileSheet({
+    required this.user,
+    required this.authVm,
+  });
+
+  final AppUser user;
+  final AuthViewModel authVm;
+
+  @override
+  State<_EditProfileSheet> createState() => _EditProfileSheetState();
+}
+
+class _EditProfileSheetState extends State<_EditProfileSheet> {
+  late final TextEditingController _nameCtrl;
+  late final TextEditingController _phoneCtrl;
+  late final TextEditingController _addressCtrl;
+  bool _locating = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _nameCtrl = TextEditingController(text: widget.user.name);
+    _phoneCtrl = TextEditingController(text: widget.user.phone);
+    _addressCtrl = TextEditingController(text: widget.user.address);
+  }
+
+  @override
+  void dispose() {
+    _nameCtrl.dispose();
+    _phoneCtrl.dispose();
+    _addressCtrl.dispose();
+    super.dispose();
+  }
+
+  Future<void> _locate() async {
+    setState(() => _locating = true);
+    final res = await widget.authVm.fetchCurrentGpsAddress();
+    if (!mounted) return;
+    if (res.success && (res.address ?? '').isNotEmpty) {
+      _addressCtrl.text = res.address!;
+    }
+    setState(() => _locating = false);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.fromLTRB(
+        AppSpacing.lg,
+        AppSpacing.lg,
+        AppSpacing.lg,
+        MediaQuery.viewInsetsOf(context).bottom + AppSpacing.lg,
+      ),
+      child: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(
+              'Editar perfil y dirección',
+              style: Theme.of(context).textTheme.titleLarge,
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Row(
+              children: [
+                OutlinedButton.icon(
+                  onPressed: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    Navigator.of(context).pop(
+                      const _EditProfileResult(
+                        pickAvatarSource: ImageSource.camera,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.photo_camera_outlined),
+                  label: const Text('Cámara'),
+                ),
+                const SizedBox(width: AppSpacing.sm),
+                OutlinedButton.icon(
+                  onPressed: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
+                    Navigator.of(context).pop(
+                      const _EditProfileResult(
+                        pickAvatarSource: ImageSource.gallery,
+                      ),
+                    );
+                  },
+                  icon: const Icon(Icons.photo_library_outlined),
+                  label: const Text('Galería'),
+                ),
+              ],
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _nameCtrl,
+              decoration: const InputDecoration(labelText: 'Nombre'),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _phoneCtrl,
+              keyboardType: TextInputType.phone,
+              decoration: const InputDecoration(labelText: 'Teléfono'),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _addressCtrl,
+              maxLines: 2,
+              decoration: const InputDecoration(
+                labelText: 'Dirección predeterminada',
+              ),
+            ),
+            const SizedBox(height: AppSpacing.sm),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: OutlinedButton.icon(
+                onPressed: _locating ? null : _locate,
+                icon: _locating
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const Icon(Icons.my_location_rounded),
+                label: const Text('Usar mi ubicación actual'),
+              ),
+            ),
+            const SizedBox(height: AppSpacing.lg),
+            FilledButton(
+              onPressed: () {
+                FocusManager.instance.primaryFocus?.unfocus();
+                Navigator.of(context).pop(
+                  _EditProfileResult(
+                    name: _nameCtrl.text.trim(),
+                    phone: _phoneCtrl.text.trim(),
+                    address: _addressCtrl.text.trim(),
+                  ),
+                );
+              },
+              child: const Text('Guardar cambios'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _ChangePasswordPayload {
+  const _ChangePasswordPayload({
+    required this.currentPassword,
+    required this.newPassword,
+  });
+
+  final String currentPassword;
+  final String newPassword;
+}
+
+class _ChangePasswordDialog extends StatefulWidget {
+  const _ChangePasswordDialog();
+
+  @override
+  State<_ChangePasswordDialog> createState() => _ChangePasswordDialogState();
+}
+
+class _ChangePasswordDialogState extends State<_ChangePasswordDialog> {
+  final TextEditingController _currentCtrl = TextEditingController();
+  final TextEditingController _nextCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _currentCtrl.dispose();
+    _nextCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Cambiar contraseña'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TextField(
+            controller: _currentCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(labelText: 'Contraseña actual'),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          TextField(
+            controller: _nextCtrl,
+            obscureText: true,
+            decoration: const InputDecoration(
+              labelText: 'Nueva contraseña (mín. 6 caracteres)',
+            ),
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(
+            _ChangePasswordPayload(
+              currentPassword: _currentCtrl.text,
+              newPassword: _nextCtrl.text,
+            ),
+          ),
+          child: const Text('Actualizar'),
+        ),
+      ],
+    );
+  }
+}
+
+class _DeleteAccountPayload {
+  const _DeleteAccountPayload({
+    required this.confirmed,
+    required this.password,
+  });
+
+  final bool confirmed;
+  final String password;
+}
+
+class _DeleteAccountDialog extends StatefulWidget {
+  const _DeleteAccountDialog({required this.requirePassword});
+
+  final bool requirePassword;
+
+  @override
+  State<_DeleteAccountDialog> createState() => _DeleteAccountDialogState();
+}
+
+class _DeleteAccountDialogState extends State<_DeleteAccountDialog> {
+  final TextEditingController _passwordCtrl = TextEditingController();
+
+  @override
+  void dispose() {
+    _passwordCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: const Text('Eliminar mi cuenta'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Esta acción eliminará tu cuenta y tus datos de perfil en Firebase y en este dispositivo.',
+          ),
+          if (widget.requirePassword) ...[
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: _passwordCtrl,
+              obscureText: true,
+              decoration: const InputDecoration(
+                labelText: 'Confirma tu contraseña',
+              ),
+            ),
+          ],
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(
+            const _DeleteAccountPayload(confirmed: false, password: ''),
+          ),
+          child: const Text('Cancelar'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(context).pop(
+            _DeleteAccountPayload(
+              confirmed: true,
+              password: _passwordCtrl.text,
+            ),
+          ),
+          child: const Text('Eliminar'),
         ),
       ],
     );

@@ -928,7 +928,7 @@ class MainActivity : FlutterActivity() {
                 textAlign = Paint.Align.CENTER
             }
             canvas.drawText(
-                "Gracias por tu compra en HTMLStore · Comprobante electrónico v1.2.2",
+                "Gracias por tu compra en HTMLStore · Comprobante electrónico v1.2.4",
                 pageWidth / 2f,
                 footerY,
                 footerPaint
