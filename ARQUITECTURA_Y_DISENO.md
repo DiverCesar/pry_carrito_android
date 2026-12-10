@@ -1,196 +1,122 @@
-# Arquitectura y Diseño Técnico — HTMLStore (`pry_carrito_android`)
+# Arquitectura y Diseño Técnico — HTMLStore `v1.2.0` (`pry_carrito_android`)
 
-## 1. Estructura Completa del Proyecto
+## 1. Estructura y Versión del Proyecto
 
-Todo el código fuente Dart y los recursos visuales propios del módulo residen estrictamente dentro de `lib/`, organizados bajo **Clean Architecture + MVVM con `Provider`**:
+- **Versión:** `1.2.0+2` (`HTMLStore v1.2.0 (Build 2)`)
+- **Paquete Android (`applicationId`):** `com.htmlstore.pry_carrito_android`
+- **Arquitectura:** Clean Architecture (`core`, `domain`, `data`, `presentation`, `routes`) + **MVVM (`Provider`)** + **Firebase Cloud (`htmlstore-espe-movil`)**.
 
 ```text
 lib/
-├── assets/img/
-│   ├── banners/                    # Banners promocionales (banner_1.png..banner_3.png)
-│   ├── categories/                 # Recursos de categorías
-│   ├── products/                   # Galería PNG del catálogo + ATTRIBUTION.txt
-│   ├── gabo_easter_egg.png
-│   └── logo.png                    # Isotipo HTMLStore usado en Splash y AppBar
+├── assets/img/            # Logos, banners PNG, categorías, productos PNG
 ├── core/
 │   ├── constants/
-│   │   └── app_constants.dart      # IVA 15%, estados de pedido y pestañas de categoría
+│   │   └── app_constants.dart      # Versión 1.2.0+2, IVA 15%, estados de pedido, tópico htmlstore_offers
 │   ├── errors/
 │   │   └── app_exception.dart      # ValidationException, AuthException
 │   ├── services/
-│   │   ├── biometric_service.dart  # Canal nativo hacia BiometricPrompt
-│   │   ├── fcm_service.dart        # Stream de notificaciones en primer plano + NotificationService
-│   │   ├── hardware_bridge_service.dart # MethodChannel para specs, vibración, share y PDF
-│   │   ├── local_db_service.dart   # Puente SQLite nativo (HtmlStoreDbHelper)
-│   │   ├── location_service.dart   # Puente GPS + Geocoder (es_EC)
-│   │   ├── notification_service.dart # flutter_local_notifications en barra Android
-│   │   └── pdf_invoice_service.dart # Generación local de comprobante PDF
+│   │   ├── biometric_service.dart
+│   │   ├── fcm_service.dart        # FCM background/foreground, tópico ofertas, diagnóstico Firebase, limpieza caché
+│   │   ├── haptic_helper.dart      # Control centralizado de vibración táctil (Switch en Ajustes)
+│   │   ├── hardware_bridge_service.dart # MethodChannel nativo (Biometría, PDF, Share, Permiso notificaciones)
+│   │   ├── local_db_service.dart   # Puente SQLite local de respaldo
+│   │   ├── location_service.dart   # GPS + Geocoder inverso
+│   │   ├── notification_service.dart # flutter_local_notifications (canal htmlstore_orders_channel)
+│   │   └── pdf_invoice_service.dart # Facturas PDF en getTemporaryDirectory() + FileProvider
 │   ├── theme/
-│   │   ├── app_theme.dart          # AppTheme.light() y AppTheme.dark() (Material 3)
-│   │   └── htmlstore_colors.dart   # AppSpacing (4px), AppRadius y ThemeExtension HtmlStoreColors
+│   │   ├── app_theme.dart          # AppTheme.light() y AppTheme.dark() Material 3
+│   │   └── htmlstore_colors.dart   # Grilla 4px (AppSpacing), AppRadius y HtmlStoreColors
 │   └── utils/
-│       └── password_hasher.dart    # Hash SHA-256 + salt criptográfico por usuario
+│       └── password_hasher.dart    # SHA-256 + salt criptográfico
 ├── data/
 │   ├── datasources/
-│   │   └── rest_api_datasource.dart # Cliente HTTP hacia backend_api REST
+│   │   └── rest_api_datasource.dart # Conectividad real InternetAddress + API REST opcional
 │   └── repositories/
-│       ├── auth_repository_impl.dart
-│       ├── catalog_repository_impl.dart
-│       └── order_repository_impl.dart
+│       ├── auth_repository_impl.dart # Firebase Auth + Google Sign-In 7.2.0 + Firestore users/{uid}
+│       ├── catalog_repository_impl.dart # Firestore products + respaldo SQLite
+│       └── order_repository_impl.dart # Firestore orders (.snapshots()) + users/{uid}/notifications
 ├── domain/
-│   ├── entities/
-│   │   ├── app_user.dart
-│   │   ├── order.dart
-│   │   ├── product.dart
-│   │   ├── product_gallery_image.dart
-│   │   └── push_notification_item.dart
-│   ├── repositories/
-│   │   ├── auth_repository.dart
-│   │   ├── catalog_repository.dart
-│   │   └── order_repository.dart
-│   └── usecases/
-│       ├── place_order_usecase.dart
-│       └── update_order_status_usecase.dart
+│   ├── entities/          # AppUser, Product, ProductGalleryImage, Order, PushNotificationItem
+│   ├── repositories/      # AuthRepository, CatalogRepository, OrderRepository
+│   └── usecases/          # PlaceOrderUseCase, UpdateOrderStatusUseCase
 ├── presentation/
-│   ├── viewmodels/
-│   │   ├── auth_viewmodel.dart
-│   │   ├── cart_viewmodel.dart
-│   │   ├── notification_viewmodel.dart
-│   │   ├── order_viewmodel.dart
-│   │   ├── store_viewmodel.dart
-│   │   └── theme_viewmodel.dart
+│   ├── viewmodels/        # ThemeViewModel, AuthViewModel, StoreViewModel, CartViewModel, OrderViewModel, NotificationViewModel
 │   ├── views/
-│   │   ├── auth/auth_view.dart
-│   │   ├── cart/cart_view.dart
-│   │   ├── notifications/notifications_view.dart
-│   │   ├── orders/orders_view.dart
-│   │   ├── product_detail/product_detail_view.dart
-│   │   ├── profile/profile_view.dart
-│   │   ├── shell/main_shell_view.dart
-│   │   ├── splash/splash_view.dart
-│   │   └── store/store_view.dart
-│   └── widgets/
-│       ├── banner_carousel.dart
-│       ├── metallic_sheen_overlay.dart
-│       ├── notification_banner.dart
-│       ├── product_card.dart
-│       ├── product_form_sheet.dart
-│       └── product_image_view.dart
-├── routes/
-│   └── app_routes.dart             # AppRoutes.fadeTo y validación de argumentos
-└── main.dart                       # Composición de dependencias, MultiProvider y MaterialApp
-
-android/app/src/main/
-├── AndroidManifest.xml             # Permisos declarados bajo mínimo privilegio + FileProvider
-├── kotlin/com/htmlstore/pry_carrito_android/
-│   ├── HtmlStoreDbHelper.kt        # SQLiteOpenHelper nativo
-│   └── MainActivity.kt             # BiometricPrompt, LocationManager+Geocoder, PDF, Share
-└── res/                            # Splash nativo claro (#FFFFFF) y oscuro (#0A0A0C)
-
-backend_api/
-├── package.json
-└── server.js                       # API REST Node.js sin dependencias externas + despacho FCM/local
+│   │   ├── auth/auth_view.dart     # Correo/clave, "¿Olvidaste tu contraseña?", "Continuar con Google"
+│   │   ├── cart/cart_view.dart     # Dismissible con "Deshacer", GPS y checkout biométrico
+│   │   ├── notifications/notifications_view.dart # Dismissible bidireccional + menú contextual
+│   │   ├── orders/orders_view.dart # Progreso en vivo, PDF y cambio de estado Admin
+│   │   ├── product_detail/product_detail_view.dart # PageView + InteractiveViewer zoom
+│   │   ├── profile/profile_view.dart # Cabecera enfocada en usuario + accesos rápidos + engrane Ajustes
+│   │   ├── settings/settings_view.dart # Cuenta, Apariencia, Notificaciones, Caché y Diagnóstico Firebase
+│   │   ├── shell/main_shell_view.dart # PopScope estilo Facebook + Banner FCM flotante 3.5s
+│   │   ├── splash/splash_view.dart # Logo con MetallicSheenOverlay
+│   │   └── store/store_view.dart   # Catálogo responsivo + RefreshIndicator + ProductFormSheet
+│   └── widgets/           # MetallicSheenOverlay, BannerCarousel, ProductCard, ProductFormSheet, NotificationBanner
+└── routes/
+    └── app_routes.dart             # Rutas nombradas (/settings, /product-detail, /cart, FadeTransition)
 ```
 
 ---
 
-## 2. Sistema Visual Dual y Reglas de Diseño (`AppTheme` + `HtmlStoreColors`)
+## 2. Integración Real con Firebase (`htmlstore-espe-movil`)
 
-La aplicación inicia respetando la configuración del sistema (`ThemeMode.system`) mediante `ThemeViewModel` persistido en `SharedPreferences`, permitiendo cambio en vivo entre **Sistema**, **Claro** y **Oscuro** desde `ProfileView`.
+1. **Proyecto y App Android:**
+   - **Project ID:** `htmlstore-espe-movil` (`project_number`: `1033744191377`)
+   - **Android App ID:** `1:1033744191377:android:24d926bace6917bcb21430` (`package_name`: `com.htmlstore.pry_carrito_android`)
+   - **Huellas registradas en Firebase:**
+     - `SHA-1`: `B8:B3:DA:25:5A:F8:37:FC:FB:17:E5:2A:0E:C5:C5:A3:97:6A:1D:2E`
+     - `SHA-256`: `8C:AF:00:D8:2E:19:0F:07:33:9A:65:7E:1B:BF:3E:AE:19:A3:42:A3:82:27:EF:94:0E:B7:1D:44:C1:84:FA:4F`
+   - **Reglas de Seguridad (`firestore.rules`):** Desplegadas con `firebase deploy --only firestore:rules` sobre la base `(default)`.
+   - **Gradle Kotlin DSL:** `android/settings.gradle.kts` declara `id("com.google.gms.google-services") version "4.4.2" apply false`; `android/app/build.gradle.kts` aplica `id("com.google.gms.google-services")` e incluye `com.google.firebase:firebase-bom:33.7.0` y `firebase-messaging`.
+2. **Firebase Auth + Google OAuth 2.0:**
+   - `AuthView` soporta inicio/registro con correo y contraseña, recuperación por correo (`sendPasswordResetEmail`) y **"Continuar con Google"** (`GoogleSignIn.instance.authenticate()` + `GoogleAuthProvider.credential`).
+   - Cada inicio sincroniza `users/{uid}` en Cloud Firestore (`uid`, `name`/`nombre`, `email`, `phone`/`telefono`, `address`/`direccion`, `role`/`rol`, `avatarUrl`/`photoUrl`, `fcmToken`, `offersSubscribed`, `biometricEnabled`, `updatedAt`).
+3. **Cloud Firestore + FCM Segmentado por Usuario y Tópico `htmlstore_offers`:**
+   - **Pedidos en tiempo real:** `OrderRepositoryImpl` escribe en `orders/{orderId}` y expone `.snapshots()` en `OrderViewModel.bindToUser`, actualizando en vivo la barra de 4 pasos (`Registrado` -> `En preparación` -> `Listo` -> `Entregado`).
+   - **Bandeja privada por usuario:** Las notificaciones de pedidos se almacenan en `users/{uid}/notifications/{notifId}`, evitando fuga entre cuentas. En `backend_api/server.js`, `dispatchFcmPush` dirige mensajes individuales al `token` del propietario.
+   - **Tópico global de ofertas (`htmlstore_offers`):** `FcmService` suscribe o desuscribe el dispositivo según `offersSubscribed` desde `SettingsView`. El servidor Node.js expone `POST /api/notifications/broadcast` hacia `topic: 'htmlstore_offers'`.
 
-### Paleta Oficial
+---
 
-| Token (`HtmlStoreColors`) | Modo Claro | Modo Oscuro (Carbón Metálico) | Rol |
+## 3. Pantalla Dedicada de Ajustes (`SettingsView`)
+
+Accesible desde el ícono de engranaje en el `AppBar` de `ProfileView` (`SettingsView.routeName = '/settings'`), organizada en 5 secciones:
+
+1. **Cuenta y seguridad:** Edición de perfil y foto, dirección predeterminada con GPS, cambio de contraseña (cuando el proveedor es `password`), confirmación biométrica para compras, cierre de sesión y eliminación de cuenta.
+2. **Apariencia y experiencia:** Selector de tema (`Sistema`, `Claro`, `Oscuro`) y switch de **Respuesta háptica** (`HapticHelper.enabled`).
+3. **Notificaciones:** Estado en vivo del permiso del sistema con acceso directo a ajustes de Android (`openAppNotificationSettings`) y switch de **Ofertas y promociones** (`subscribeToTopic('htmlstore_offers')`).
+4. **Almacenamiento y datos:** Limpieza de caché y comprobantes PDF temporales en `getTemporaryDirectory()` reportando espacio liberado.
+5. **Estado de la nube y acerca de:** Ping real a servidor Firestore (`Source.server`), indicador verde/rojo (`Conectado a Firebase` / `Sin conexión a la nube`), Project ID, estado de FCM, botón **Copiar token FCM** y versión `HTMLStore v1.2.0 (Build 2)`.
+
+---
+
+## 4. Tabla de Gestos e Heurísticas de Usabilidad (Nielsen)
+
+| Pantalla | Gesto / Interacción | Comportamiento Implementado | Heurística Respaldada |
 |---|---|---|---|
-| `scaffoldBg` | `#F7F7F8` | `#0A0A0C` | Fondo principal (`SplashView` usa `Theme.of(context).scaffoldBackgroundColor`) |
-| `cardSurface` | `#FFFFFF` | `#141417` | Tarjetas base con elevación `0` y borde `1dp` |
-| `elevatedSurface` | `#FFFFFF` | `#1C1C21` | Diálogos, hojas modales y elementos destacados |
-| `hairline` | `#E6E6EA` | `#2A2A32` | Divisores, bordes de tarjetas e inputs |
-| `brandWine` | `#8E1C3A` | `#B8294F` | Vino identidad HTMLStore en botones, precios y estados activos |
-| `brandWinePressed` | `#72142D` | `#9C2041` | Estado presionado |
-| `textPrimary` | `#111114` | `#F4F4F6` | Títulos y lectura principal |
-| `textSecondary` | `#5C5C66` | `#9A9AA6` | Subtítulos y metadatos |
-| `success` | `#15803D` | `#22C55E` | Stock disponible / Pedido entregado |
-| `warning` | `#B45309` | `#D09641` | Alertas moderadas / Conectividad |
-| `danger` | `#B91C1C` | `#EF4444` | Acciones destructivas y agotados |
-
-### Tokens Geométricos y Tipografía
-
-- **Espaciado (grilla 4px):** `AppSpacing.xs = 4`, `sm = 8`, `md = 12`, `lg = 16`, `xl = 24`, `xxl = 32`.
-- **Familia única de radios (`AppRadius`):** `card = 12`, `modal = 16`, `pill = 999`.
-- **Números tabulares:** Todos los precios, cantidades, subtotales, IVA, totales, timestamps y códigos de orden usan `FontFeature.tabularFigures()` sobre `Theme.of(context).textTheme`.
-- **Splash minimalista:** `SplashView` renderiza únicamente `lib/assets/img/logo.png` dentro de `MetallicSheenOverlay(continuous: true)` sobre fondo sólido mientras precarga ViewModels, haciendo transición con `FadeTransition` (`350 ms`) hacia `MainShellView`.
+| **Avisos** (`NotificationsView`) | Deslizar derecha (`startToEnd`) | Fondo rojo + icono papelera `Eliminar` con `SnackBar` **Deshacer** (5 s) | Control y libertad del usuario |
+| **Avisos** (`NotificationsView`) | Deslizar izquierda (`endToStart`) | Fondo vino `Ver pedido`; `confirmDismiss` retorna `false` y abre el pedido | Eficiencia y prevención de errores |
+| **Avisos** (`NotificationsView`) | Toque simple / Pulsación larga / `⋮` | Abre pedido y marca leída / menú contextual completo | Flexibilidad y eficiencia |
+| **Tienda** (`StoreView` / `ProductCard`) | Doble toque (`onDoubleTap`) | Alterna favorito con animación `AnimatedScale` en el corazón + háptica | Retroalimentación inmediata |
+| **Tienda** (`ProductCard`) | Pulsación prolongada / `⋮` / `RefreshIndicator` | Menú contextual Cliente/Admin + recarga sincronizada con Firestore | Visibilidad del estado |
+| **Detalle** (`ProductDetailView`) | Swipe horizontal / Toque en foto | `PageView` entre galería + visor ampliado con `InteractiveViewer` (zoom 4x) | Control del usuario |
+| **Carrito** (`CartView`) | Deslizar izquierda (`Dismissible`) | Elimina ítem con `SnackBar` **Deshacer** para restaurar cantidad | Control y recuperación ante errores |
+| **Pedidos** (`OrdersView`) | `⋮` / Pulsación prolongada / Pull-to-refresh | Ver/Compartir PDF (`FileProvider` en `cache/`) y cambio de estado Admin | Consistencia y estándares |
+| **Global** (`MainShellView`) | Botón físico *Atrás* (`PopScope`) | En tabs secundarios regresa a *Tienda*; en *Tienda*, doble toque en 2 s para salir | Prevención de salidas accidentales |
 
 ---
 
-## 3. Fragmento Clave de Tokens (`lib/core/theme/htmlstore_colors.dart`)
+## 5. Verificación Técnica (Salidas Literales)
 
-```dart
-class AppSpacing {
-  AppSpacing._();
-
-  static const double xs = 4;
-  static const double sm = 8;
-  static const double md = 12;
-  static const double lg = 16;
-  static const double xl = 24;
-  static const double xxl = 32;
-}
-
-class AppRadius {
-  AppRadius._();
-
-  static const double card = 12;
-  static const double modal = 16;
-  static const double pill = 999;
-}
-```
-
----
-
-## 4. Cumplimiento Informe 2.1, Menús Contextuales y Hardware
-
-1. **Menús Contextuales (`⋮` y `onLongPressStart` + `HapticFeedback.mediumImpact()`):**
-   - **`ProductCard` (`lib/presentation/widgets/product_card.dart`):** Cliente (*Agregar al carrito*, *Guardar/Quitar favoritos*, *Ver detalles*, *Compartir producto*) y Administrador (*Editar producto*, *Actualizar stock*, *Eliminar producto*). Doble toque alterna favoritos.
-   - **`OrdersView` (`lib/presentation/views/orders/orders_view.dart`):** *Ver comprobante PDF*, *Compartir comprobante*, y transiciones administrativas (*Marcar en preparación*, *Marcar como listo*, *Marcar como entregado*).
-   - **`NotificationsView` (`lib/presentation/views/notifications/notifications_view.dart`):** *Ver pedido asociado*, *Marcar como leída*, *Eliminar notificación*.
-2. **Integración de Hardware (`MainActivity.kt` + servicios Dart):**
-   - **GPS + Geocodificación (`LocationService`):** Botón *"Usar mi ubicación actual"* en `AuthView`, edición de perfil en `ProfileView` y envío a domicilio en `CartView`. Solicita permiso en tiempo de ejecución (`ACCESS_FINE_LOCATION` / `ACCESS_COARSE_LOCATION`) y resuelve dirección legible mediante `Geocoder` (`Locale("es", "EC")`).
-   - **Cámara y Galería (`image_picker`):** Foto de perfil en Registro/Perfil y galería de catálogo en `ProductFormSheet` (hoja modal responsiva con `DraggableScrollableSheet` y padding adaptativo a `viewInsets.bottom`).
-   - **Biometría (`BiometricService` + `BiometricPrompt`):** Confirmación opcional al realizar compras desde `CartView`, activable desde `ProfileView`.
-   - **Facturación PDF (`PdfInvoiceService` + `FileProvider`):** Comprobante descargable y compartible con desglose de Subtotal, IVA 15% y Total.
-
----
-
-## 5. Flujo de Pedidos, API REST y Notificaciones Push
-
-1. El usuario autenticado confirma la compra en `CartView` ejecutando `PlaceOrderUseCase`, el cual valida stock, descuenta unidades, calcula IVA (`15%`), persiste el pedido en `Registrado` dentro de SQLite (`HtmlStoreDbHelper`) y sincroniza vía `RestApiDatasource` con `backend_api/server.js`.
-2. Al crear o avanzar el estado de un pedido (`Registrado` -> `En preparación` -> `Listo` -> `Entregado` mediante `UpdateOrderStatusUseCase`), el repositorio genera una notificación humana (`Pedido ORD-... confirmado`, `En preparación`, `Pedido listo`, `Pedido entregado`), la persiste en SQLite, dispara la notificación del sistema Android vía `NotificationService` y la emite en `FcmService.foregroundNotifications`.
-3. `MainShellView` escucha `FcmService.foregroundNotifications` y muestra un `NotificationBanner` flotante durante `3.5 segundos` en primer plano sin bloquear la interacción, además de actualizar el contador del tab **Avisos**.
-4. **Nota honesta sobre Firebase en la nube:** El archivo `firestore.rules` y la integración condicional en `android/app/build.gradle.kts` / `backend_api/server.js` están preparados para proyecto Firebase, pero el despliegue en nube queda pendiente de credenciales activas en `firebase-tools` (`google-services.json` excluido de Git mediante `.gitignore`).
-
----
-
-## 6. Verificación Técnica y Salidas Literales de Terminal
-
-### 6.1 Auditoría de Diseño (`flutter-unslop`)
-
-```text
-flutter-unslop  49 Dart files
-
-  Slop score  ░░░░░░░░░░░░░░░░░░░░  0/100  designed
-
-  No tells found.
-```
-
-### 6.2 Análisis Estático (`flutter analyze --no-pub`)
+### 5.1 Análisis Estático (`flutter analyze --no-pub`)
 
 ```text
 Analyzing pry_carrito_android...                                
-No issues found! (ran in 5.5s)
+No issues found! (ran in 16.7s)
 ```
 
-### 6.3 Pruebas Unitarias y de Widgets (`flutter test --no-pub`)
+### 5.2 Pruebas Unitarias y de Widgets (`flutter test --no-pub`)
 
 ```text
 00:00 +0: loading /home/devcesar/Documents/ProyectosFlutter/pry_carrito_android/test/htmlstore_test.dart
@@ -200,13 +126,16 @@ No issues found! (ran in 5.5s)
 00:00 +3: ThemeViewModel persiste y restaura ThemeMode
 00:00 +4: AppRoutes valida argumentos obligatorios en /product-detail
 00:00 +5: ProductCard alterna favoritos al doble toque y abre menú contextual
-00:05 +6: All tests passed!
+00:04 +6: OrderViewModel verifica internet real sin depender de 10.0.2.2
+00:04 +7: NotificationViewModel elimina, restaura y marca como leída correctamente
+00:04 +8: ThemeViewModel persiste hapticsEnabled y sincroniza HapticHelper
+00:04 +9: All tests passed!
 ```
 
-### 6.4 Compilación APK Debug (`flutter build apk --debug --no-pub`)
+### 5.3 Compilación APK Debug (`flutter build apk --debug --no-pub`)
 
 ```text
-Running Gradle task 'assembleDebug'...                            407.0s
+Running Gradle task 'assembleDebug'...                           1265.5s
 ✓ Built build/app/outputs/flutter-apk/app-debug.apk
-190374374 build/app/outputs/flutter-apk/app-debug.apk
+177936745 build/app/outputs/flutter-apk/app-debug.apk
 ```

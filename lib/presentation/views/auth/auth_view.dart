@@ -1,12 +1,13 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
+import '../../../core/services/haptic_helper.dart';
 import '../../../core/theme/htmlstore_colors.dart';
 import '../../viewmodels/auth_viewmodel.dart';
+import '../../viewmodels/notification_viewmodel.dart';
 import '../../viewmodels/order_viewmodel.dart';
 
 class AuthView extends StatefulWidget {
@@ -65,10 +66,15 @@ class _AuthViewState extends State<AuthView> {
     }
   }
 
+  void _syncAfterAuth(AuthViewModel authVm) {
+    final user = authVm.currentUser;
+    context.read<OrderViewModel>().bindToUser(user);
+    context.read<NotificationViewModel>().bindToUser(user);
+  }
+
   Future<void> _submit() async {
     if (!(_formKey.currentState?.validate() ?? false)) return;
     final authVm = context.read<AuthViewModel>();
-    final orderVm = context.read<OrderViewModel>();
 
     try {
       if (_isRegisterMode) {
@@ -86,7 +92,84 @@ class _AuthViewState extends State<AuthView> {
           password: _passwordCtrl.text,
         );
       }
-      await orderVm.refreshOrders();
+      if (!mounted) return;
+      _syncAfterAuth(authVm);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _handleGoogleSignIn() async {
+    final authVm = context.read<AuthViewModel>();
+    try {
+      await authVm.signInWithGoogle();
+      if (!mounted) return;
+      _syncAfterAuth(authVm);
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+        ),
+      );
+    }
+  }
+
+  Future<void> _showForgotPasswordDialog() async {
+    final resetCtrl = TextEditingController(text: _emailCtrl.text.trim());
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Recuperar contraseña'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            const Text(
+              'Ingresa tu correo y te enviaremos un enlace para restablecer tu clave.',
+            ),
+            const SizedBox(height: AppSpacing.md),
+            TextField(
+              controller: resetCtrl,
+              keyboardType: TextInputType.emailAddress,
+              autofocus: true,
+              decoration: const InputDecoration(
+                labelText: 'Correo electrónico',
+                prefixIcon: Icon(Icons.mail_outline_rounded),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(dialogContext).pop(false),
+            child: const Text('Cancelar'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Enviar enlace'),
+          ),
+        ],
+      ),
+    );
+
+    final email = resetCtrl.text.trim();
+    resetCtrl.dispose();
+    if (confirmed != true || !mounted) return;
+
+    try {
+      await context.read<AuthViewModel>().sendPasswordResetEmail(email);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Enlace de recuperación enviado a $email.'),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -151,7 +234,7 @@ class _AuthViewState extends State<AuthView> {
                   ],
                   selected: {_isRegisterMode},
                   onSelectionChanged: (value) {
-                    HapticFeedback.selectionClick();
+                    HapticHelper.selection();
                     setState(() => _isRegisterMode = value.first);
                   },
                 ),
@@ -202,10 +285,9 @@ class _AuthViewState extends State<AuthView> {
                       labelText: 'Nombre completo',
                       prefixIcon: Icon(Icons.person_outline_rounded),
                     ),
-                    validator: (v) =>
-                        (v == null || v.trim().length < 2)
-                            ? 'Ingresa tu nombre completo'
-                            : null,
+                    validator: (v) => (v == null || v.trim().length < 2)
+                        ? 'Ingresa tu nombre completo'
+                        : null,
                   ),
                   const SizedBox(height: AppSpacing.md),
                 ],
@@ -248,10 +330,18 @@ class _AuthViewState extends State<AuthView> {
                       ),
                     ),
                   ),
-                  validator: (v) => (v == null || v.length < 4)
-                      ? 'Mínimo 4 caracteres'
+                  validator: (v) => (v == null || v.length < 6)
+                      ? 'Mínimo 6 caracteres'
                       : null,
                 ),
+                if (!_isRegisterMode)
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: _showForgotPasswordDialog,
+                      child: const Text('¿Olvidaste tu contraseña?'),
+                    ),
+                  ),
                 if (_isRegisterMode) ...[
                   const SizedBox(height: AppSpacing.md),
                   TextFormField(
@@ -293,7 +383,7 @@ class _AuthViewState extends State<AuthView> {
                     ),
                   ),
                 ],
-                const SizedBox(height: AppSpacing.xl),
+                const SizedBox(height: AppSpacing.lg),
                 FilledButton(
                   onPressed: authVm.isBusy ? null : _submit,
                   child: authVm.isBusy
@@ -306,6 +396,36 @@ class _AuthViewState extends State<AuthView> {
                           _isRegisterMode ? 'Crear cuenta' : 'Iniciar sesión',
                         ),
                 ),
+                const SizedBox(height: AppSpacing.lg),
+                Row(
+                  children: [
+                    const Expanded(child: Divider(height: 1)),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppSpacing.md,
+                      ),
+                      child: Text(
+                        'o',
+                        style: textTheme.bodySmall?.copyWith(
+                          color: colors.textSecondary,
+                        ),
+                      ),
+                    ),
+                    const Expanded(child: Divider(height: 1)),
+                  ],
+                ),
+                const SizedBox(height: AppSpacing.lg),
+                OutlinedButton(
+                  onPressed: authVm.isBusy ? null : _handleGoogleSignIn,
+                  child: const Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      _GoogleGMark(size: 18),
+                      SizedBox(width: AppSpacing.md),
+                      Text('Continuar con Google'),
+                    ],
+                  ),
+                ),
               ],
             ),
           ),
@@ -313,4 +433,60 @@ class _AuthViewState extends State<AuthView> {
       ),
     );
   }
+}
+
+class _GoogleGMark extends StatelessWidget {
+  const _GoogleGMark({required this.size});
+
+  final double size;
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _GoogleGPainter(),
+    );
+  }
+}
+
+class _GoogleGPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final stroke = size.width * 0.22;
+    final rect = Rect.fromLTWH(
+      stroke / 2,
+      stroke / 2,
+      size.width - stroke,
+      size.height - stroke,
+    );
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.butt;
+
+    paint.color = const Color(0xFFEA4335);
+    canvas.drawArc(rect, -2.55, 1.85, false, paint);
+
+    paint.color = const Color(0xFFFBBC05);
+    canvas.drawArc(rect, -3.55, 1.0, false, paint);
+
+    paint.color = const Color(0xFF34A853);
+    canvas.drawArc(rect, 0.55, 2.2, false, paint);
+
+    paint.color = const Color(0xFF4285F4);
+    canvas.drawArc(rect, -0.05, 0.72, false, paint);
+
+    final barPaint = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..strokeWidth = stroke
+      ..strokeCap = StrokeCap.square;
+    canvas.drawLine(
+      Offset(size.width * 0.52, size.height * 0.5),
+      Offset(size.width * 0.90, size.height * 0.5),
+      barPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }

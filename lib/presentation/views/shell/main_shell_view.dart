@@ -5,8 +5,10 @@ import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/services/fcm_service.dart';
+import '../../../core/services/haptic_helper.dart';
 import '../../../core/theme/htmlstore_colors.dart';
 import '../../../domain/entities/push_notification_item.dart';
+import '../../viewmodels/auth_viewmodel.dart';
 import '../../viewmodels/notification_viewmodel.dart';
 import '../../viewmodels/order_viewmodel.dart';
 import '../../viewmodels/store_viewmodel.dart';
@@ -38,6 +40,12 @@ class _MainShellViewState extends State<MainShellView> {
     super.initState();
     final fcm = context.read<FcmService>();
     _fcmSub = fcm.foregroundNotifications.listen(_onForegroundPush);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final user = context.read<AuthViewModel>().currentUser;
+      context.read<OrderViewModel>().bindToUser(user);
+      context.read<NotificationViewModel>().bindToUser(user);
+    });
   }
 
   Future<void> _onForegroundPush(PushNotificationItem item) async {
@@ -68,7 +76,7 @@ class _MainShellViewState extends State<MainShellView> {
   void _handleBackNavigation(bool didPop) {
     if (didPop) return;
     if (_selectedIndex != 0) {
-      HapticFeedback.selectionClick();
+      HapticHelper.selection();
       setState(() {
         _selectedIndex = 0;
         _lastBackPressAt = null;
@@ -118,7 +126,19 @@ class _MainShellViewState extends State<MainShellView> {
       const StoreView(),
       OrdersView(highlightedOrderId: _highlightedOrderId),
       NotificationsView(onOpenOrder: _openOrderFromNotification),
-      const ProfileView(),
+      ProfileView(
+        onOpenOrders: () => setState(() {
+          _selectedIndex = 1;
+          _lastBackPressAt = null;
+        }),
+        onOpenFavorites: () {
+          context.read<StoreViewModel>().setFavoritesOnly(true);
+          setState(() {
+            _selectedIndex = 0;
+            _lastBackPressAt = null;
+          });
+        },
+      ),
     ];
 
     final content = Stack(

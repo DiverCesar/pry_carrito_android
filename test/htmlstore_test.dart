@@ -4,6 +4,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pry_carrito_android/core/constants/app_constants.dart';
 import 'package:pry_carrito_android/core/errors/app_exception.dart';
+import 'package:pry_carrito_android/core/services/haptic_helper.dart';
 import 'package:pry_carrito_android/core/services/hardware_bridge_service.dart';
 import 'package:pry_carrito_android/core/services/pdf_invoice_service.dart';
 import 'package:pry_carrito_android/core/theme/app_theme.dart';
@@ -18,6 +19,7 @@ import 'package:pry_carrito_android/domain/repositories/order_repository.dart';
 import 'package:pry_carrito_android/domain/usecases/place_order_usecase.dart';
 import 'package:pry_carrito_android/domain/usecases/update_order_status_usecase.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/cart_viewmodel.dart';
+import 'package:pry_carrito_android/presentation/viewmodels/notification_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/order_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/store_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/theme_viewmodel.dart';
@@ -111,8 +113,13 @@ class _FakeOrderRepo implements OrderRepository {
   }
 
   @override
-  Future<void> deleteNotification(String id) async {
+  Future<void> deleteNotification(String id, {String? userId}) async {
     notifs.removeWhere((n) => n.id == id);
+  }
+
+  @override
+  Future<void> restoreNotification(PushNotificationItem item) async {
+    notifs.add(item);
   }
 
   @override
@@ -139,16 +146,33 @@ class _FakeOrderRepo implements OrderRepository {
   }
 
   @override
-  Future<List<PushNotificationItem>> getNotifications() async => notifs;
+  Future<List<PushNotificationItem>> getNotifications({AppUser? user}) async =>
+      user == null
+          ? notifs
+          : notifs
+              .where((n) => n.userId == user.id || n.userId == 'all')
+              .toList();
 
   @override
-  Future<List<Order>> getOrders() async => orders;
+  Stream<List<PushNotificationItem>> watchNotifications(AppUser? user) =>
+      const Stream.empty();
 
   @override
-  Future<void> markAllNotificationsRead() async {}
+  Future<List<Order>> getOrders({AppUser? user}) async => orders;
 
   @override
-  Future<void> markNotificationRead(String id) async {}
+  Stream<List<Order>> watchOrders(AppUser? user) => const Stream.empty();
+
+  @override
+  Future<void> markAllNotificationsRead({String? userId}) async {}
+
+  @override
+  Future<void> markNotificationRead(String id, {String? userId}) async {
+    final idx = notifs.indexWhere((n) => n.id == id);
+    if (idx != -1) {
+      notifs[idx] = notifs[idx].copyWith(isRead: true);
+    }
+  }
 
   @override
   Future<Order> updateOrderStatus({
@@ -346,5 +370,43 @@ void main() {
     const fail = NativeActionResult(ok: false, errorMessage: 'Error PDF');
     expect(fail.ok, isFalse);
     expect(fail.errorMessage, 'Error PDF');
+  });
+
+  test('NotificationViewModel elimina, restaura y marca como leída correctamente', () async {
+    final orderRepo = _FakeOrderRepo();
+    await orderRepo.dispatchCustomPush(
+      userId: 'u_demo',
+      title: 'Pedido actualizado',
+      body: 'Tu pedido está en preparación',
+      orderId: 'ORD-1',
+      orderStatus: 'En preparación',
+    );
+    final vm = NotificationViewModel(orderRepository: orderRepo);
+    await vm.refresh();
+
+    expect(vm.notifications.length, 1);
+    expect(vm.unreadCount, 1);
+
+    await vm.markRead(vm.notifications.first.id);
+    expect(vm.unreadCount, 0);
+
+    final removed = await vm.deleteNotification(vm.notifications.first.id);
+    expect(removed, isNotNull);
+    expect(vm.notifications, isEmpty);
+
+    await vm.restoreNotification(removed!);
+    expect(vm.notifications.length, 1);
+  });
+
+  test('ThemeViewModel persiste hapticsEnabled y sincroniza HapticHelper', () async {
+    SharedPreferences.setMockInitialValues({});
+    final vm = ThemeViewModel();
+    await vm.loadThemeMode();
+    expect(vm.hapticsEnabled, isTrue);
+    expect(HapticHelper.enabled, isTrue);
+
+    await vm.setHapticsEnabled(false);
+    expect(vm.hapticsEnabled, isFalse);
+    expect(HapticHelper.enabled, isFalse);
   });
 }

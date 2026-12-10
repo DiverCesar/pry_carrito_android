@@ -2,7 +2,9 @@ class AppConstants {
   AppConstants._();
 
   static const String appName = 'HTMLStore';
-  static const String appVersion = '1.0.0+1';
+  static const String appVersion = '1.2.0+2';
+  static const String appVersionDisplay = 'HTMLStore v1.2.0 (Build 2)';
+  static const String fcmOffersTopic = 'htmlstore_offers';
   static const String applicationId = 'com.htmlstore.pry_carrito_android';
   static const double ivaRate = 0.15;
 

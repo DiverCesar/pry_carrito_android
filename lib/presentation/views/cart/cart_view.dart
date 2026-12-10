@@ -266,7 +266,25 @@ class _CartViewState extends State<CartView> {
                     child: Dismissible(
                       key: ValueKey('cart-item-${product.id}'),
                       direction: DismissDirection.endToStart,
-                      onDismissed: (_) => cartVm.removeProduct(product),
+                      onDismissed: (_) {
+                        final removedQty = qty;
+                        cartVm.removeProduct(product);
+                        ScaffoldMessenger.of(context)
+                          ..hideCurrentSnackBar()
+                          ..showSnackBar(
+                            SnackBar(
+                              duration: const Duration(seconds: 5),
+                              content: Text('${product.name} eliminado del carrito'),
+                              action: SnackBarAction(
+                                label: 'Deshacer',
+                                onPressed: () => cartVm.addProduct(
+                                  product,
+                                  amount: removedQty,
+                                ),
+                              ),
+                            ),
+                          );
+                      },
                       background: Container(
                         alignment: Alignment.centerRight,
                         padding: const EdgeInsets.symmetric(

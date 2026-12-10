@@ -1,12 +1,12 @@
-# HTMLStore Android (`pry_carrito_android`)
+# HTMLStore Android `v1.2.0` (`pry_carrito_android`)
 
 ![HTMLStore](lib/assets/img/logo.png)
 
-> *De aquel primer proyecto web hecho a mano hace 3 semestres en `Pry_Carrito_Semi` (y aquel inolvidable easter egg de Gabo), pasando por la migración móvil `pry_carrito_movil`, hasta esta edición nativa Android en Flutter lista para producción y escalado hacia Google Play.*
+> *De aquel primer proyecto web hecho a mano hace 3 semestres en `Pry_Carrito_Semi` (y aquel inolvidable easter egg de Gabo), pasando por la migración móvil `pry_carrito_movil`, hasta esta edición nativa Android en Flutter (`v1.2.0+2`) integrada con **Firebase Auth, Google OAuth 2.0, Cloud Firestore y FCM**.*
 
 ---
 
-## Arquitectura y Organización (`lib/` limpio + Android Nativo)
+## Arquitectura y Organización (`lib/` limpio + Firebase + Android Nativo)
 
 Todo el código Dart reside estrictamente dentro de `lib/` siguiendo **Clean Architecture + MVVM + Provider**:
 
@@ -14,9 +14,9 @@ Todo el código Dart reside estrictamente dentro de `lib/` siguiendo **Clean Arc
 lib/
 ├── assets/img/            # Logos, banners PNG, categorías, productos PNG y activos locales
 ├── core/
-│   ├── constants/         # Constantes de negocio, IVA (15%), estados de pedido y categorías
+│   ├── constants/         # Versión 1.2.0+2, IVA (15%), estados de pedido y tópico htmlstore_offers
 │   ├── errors/            # Excepciones tipadas (ValidationException, AuthException)
-│   ├── services/          # Bridges nativos (GPS, Biometría, SQLite), FCM, Notificaciones y PDF
+│   ├── services/          # FirebaseMessaging (FCM), GPS/Geocoder, Biometría, Háptica, SQLite y PDF
 │   ├── theme/             # Paleta dual HTMLStore (Claro + Dark Carbón Metálico) y tokens 4px
 │   └── utils/             # PasswordHasher (SHA-256 con salt aleatorio)
 ├── domain/
@@ -24,60 +24,34 @@ lib/
 │   ├── repositories/      # Contratos abstractos AuthRepository, CatalogRepository, OrderRepository
 │   └── usecases/          # PlaceOrderUseCase, UpdateOrderStatusUseCase
 ├── data/
-│   ├── datasources/       # RestApiDatasource (cliente HTTP hacia backend_api)
-│   └── repositories/      # Implementaciones con SQLite + respaldo local sin conexión
+│   ├── datasources/       # RestApiDatasource (InternetAddress lookup + API REST opcional)
+│   └── repositories/      # Firebase Auth / Google Sign-In + Cloud Firestore + respaldo SQLite
 ├── presentation/
 │   ├── viewmodels/        # ThemeViewModel, AuthViewModel, StoreViewModel, CartViewModel, OrderViewModel, NotificationViewModel
-│   ├── views/             # Splash (brillo metálico), Shell, Store, ProductDetail, Cart, Orders, Notifications, Auth, Profile
+│   ├── views/             # Splash, Shell (PopScope), Store, ProductDetail, Cart, Orders, Notifications, Auth, Profile, Settings
 │   └── widgets/           # MetallicSheenOverlay, BannerCarousel, ProductCard, ProductFormSheet, NotificationBanner
-└── routes/                # AppRoutes (transición FadeTransition y validación de argumentos)
+└── routes/                # AppRoutes (FadeTransition, /settings y validación de argumentos)
 ```
 
 ---
 
-## Funcionalidades Principales
+## Novedades de la Versión `v1.2.0`
 
-1. **Sistema Visual Dual (`ThemeMode.system` + Cambio en Vivo):**
-   - **Modo Claro:** Fondo `#FFFFFF` / `#F7F7F8`, bordes `#E6E6EA`, texto `#111114` y vino HTMLStore `#8E1C3A`.
-   - **Modo Oscuro (Carbón Metálico):** Fondo `#0A0A0C`, tarjetas `#141417`, superficies elevadas `#1C1C21`, hairline `#2A2A32` y vino legible `#B8294F`.
-   - Selector persistido en `Perfil -> Apariencia` (**Sistema**, **Claro**, **Oscuro**).
-2. **Autenticación, Roles Reales y Privacidad:**
-   - Almacenamiento en **SQLite (`HtmlStoreDbHelper`)** con **hash SHA-256 + salt criptográfico (`package:crypto`)** y campo `role` protegido (`customer` / `admin`), respaldado por reglas de seguridad en `firestore.rules`.
-   - Cuentas iniciales preconfiguradas para evaluación:
-     - **Cliente:** `cliente@htmlstore.ec` / `Cliente#2026`
-     - **Administrador:** `admin@htmlstore.ec` / `Admin#2026`
-3. **Integración Real de Hardware Android Nativo (`MainActivity.kt`):**
-   - **Cámara y Galería (`image_picker`):** Toma o selecciona foto de perfil y fotos al crear/editar productos desde `ProductFormSheet`.
-   - **GPS + Geocodificación (`LocationManager` + `Geocoder`):** Botón *"Usar mi ubicación actual"* en Registro, Edición de Perfil y Checkout a domicilio.
-   - **Biometría del sistema (`BiometricPrompt`):** Verificación opcional antes de confirmar compras, configurable desde Perfil.
-   - **Retroalimentación Háptica (`HapticFeedback`):** Respuesta táctil sutil en favoritos, menús contextuales y checkout.
-   - **Notificaciones Push + Centro de Avisos (`FcmService` + `NotificationService`):** Alertas en barra de estado de Android, banner flotante no invasivo en primer plano e historial local gestionable.
-   - **Factura PDF (`PdfInvoiceService` + `FileProvider`):** Comprobante con Subtotal, IVA 15% y Total visualizable o compartible desde el pedido.
-4. **Menús Contextuales, Gestos y Responsividad:**
-   - **Doble toque:** Alterna favoritos sobre cualquier tarjeta de producto.
-   - **Swipe horizontal / `Dismissible`:** Galería deslizable en detalle de producto y eliminación por gesto en carrito.
-   - **Menú contextual (`⋮` y pulsación prolongada):** Acciones rápidas en productos (cliente y admin), pedidos (PDF y cambio de estado para admin) y notificaciones.
-   - **Diseño adaptativo:** `NavigationBar` en teléfonos y `NavigationRail` en pantallas amplias (`>= 760 dp`).
-
----
-
-## Backend API REST + Push (`backend_api/`)
-
-Servidor Node.js sin dependencias externas en `backend_api/server.js`:
-
-```bash
-cd backend_api
-node server.js
-```
-
-Endpoints principales:
-- `GET /api/health`
-- `POST /api/auth/register` y `POST /api/auth/login`
-- `GET /api/products`, `POST /api/products`
-- `GET /api/orders`, `POST /api/orders` (inicia en `Registrado` y despacha notificación)
-- `PATCH /api/orders/:id/status` (`Registrado` -> `En preparación` -> `Listo` -> `Entregado`)
-- `GET /api/notifications`, `POST /api/notifications/send`
-- `POST /api/devices/token` y `POST /api/devices/register-token`
+1. **Firebase Real en Producción (`htmlstore-espe-movil`):**
+   - **Firebase Auth + Google Sign-In (`google_sign_in 7.2.0`):** Inicio con correo/contraseña, botón *"Continuar con Google"* y recuperación por *"¿Olvidaste tu contraseña?"*.
+   - **Cloud Firestore (`users`, `products`, `orders`, `users/{uid}/notifications`, `broadcast_notifications`, `deviceTokens`):** Catálogo, pedidos en vivo (`.snapshots()`) y bandejas privadas sincronizadas con reglas estrictas en `firestore.rules`.
+   - **FCM Segmentado + Tópicos:** Notificaciones privadas dirigidas al usuario dueño del pedido y tópico global `htmlstore_offers` controlable desde Ajustes.
+2. **Pantalla de Perfil Limpia + Ajustes Dedicados (`SettingsView`):**
+   - En `Perfil`: cabecera de usuario, accesos rápidos (*Mis pedidos*, *Favoritos*, *Direcciones guardadas*, *Ajustes*) e ícono de engranaje superior derecho.
+   - En `Ajustes`: secciones *Cuenta y seguridad*, *Apariencia y experiencia* (tema + háptica), *Notificaciones* (permiso Android + ofertas), *Almacenamiento y datos* (limpiar caché temporal) y *Estado de la nube y acerca de* (ping en vivo a Firestore, proyecto, token FCM copiable y versión `HTMLStore v1.2.0 (Build 2)`).
+3. **Gramática Gestual Completa (Heurísticas de Nielsen):**
+   - **Avisos:** `Dismissible` bidireccional (derecha elimina con *Deshacer* 5s; izquierda navega al pedido sin borrar), toque simple y menú contextual (`⋮` / pulsación prolongada).
+   - **Tienda:** Doble toque en tarjeta para favoritos con `AnimatedScale`, pulsación prolongada / `⋮`, y `RefreshIndicator`.
+   - **Detalle:** `PageView` horizontal + visor ampliado con `InteractiveViewer` (pellizcar para zoom).
+   - **Carrito:** `Dismissible` con *Deshacer* 5s.
+   - **Navegación global (`PopScope`):** Desde cualquier pestaña secundaria vuelve a *Tienda*; en *Tienda*, doble toque para salir.
+4. **Backend API REST + FCM (`backend_api/server.js`):**
+   - Incluye `POST /api/notifications/broadcast` hacia el tópico `htmlstore_offers`, además de `POST /api/orders`, `PATCH /api/orders/:id/status` y `POST /api/notifications/send`.
 
 ---
 
@@ -89,8 +63,6 @@ flutter analyze
 flutter test
 flutter build apk --debug
 ```
-
-Consulta [FIREBASE_CONNECT.md](FIREBASE_CONNECT.md) para enlazar tu proyecto en Firebase Console y [PLAY_STORE_COMPLIANCE.md](PLAY_STORE_COMPLIANCE.md) para la lista de verificación previa a Google Play.
 
 ---
 

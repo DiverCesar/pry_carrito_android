@@ -49,6 +49,7 @@ app.*.map.json
 
 # Local prompt & backend runtime state
 mega_prompt_htmlstore_flutter_play_store_grade.md
+mega_prompt_htmlstore_v1_2_0_firebase_oauth_ajustes_heur_sticas.md
 backend_api/data.json
 android/key.properties
 android/app/google-services.json

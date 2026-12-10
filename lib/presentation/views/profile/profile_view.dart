@@ -1,19 +1,36 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/theme/htmlstore_colors.dart';
 import '../../../domain/entities/app_user.dart';
 import '../../viewmodels/auth_viewmodel.dart';
-import '../../viewmodels/order_viewmodel.dart';
-import '../../viewmodels/theme_viewmodel.dart';
 import '../auth/auth_view.dart';
+import '../settings/settings_view.dart';
 
 class ProfileView extends StatelessWidget {
-  const ProfileView({super.key});
+  const ProfileView({
+    super.key,
+    this.onOpenOrders,
+    this.onOpenFavorites,
+  });
+
+  final VoidCallback? onOpenOrders;
+  final VoidCallback? onOpenFavorites;
+
+  ImageProvider? _avatarImageProvider(String? path) {
+    if (path == null || path.isEmpty) return null;
+    if (path.startsWith('http://') || path.startsWith('https://')) {
+      return NetworkImage(path);
+    }
+    final file = File(path);
+    if (file.existsSync()) {
+      return FileImage(file);
+    }
+    return null;
+  }
 
   Future<void> _showAvatarPicker(
     BuildContext context,
@@ -50,13 +67,11 @@ class ProfileView extends StatelessWidget {
     );
   }
 
-  Future<void> _showEditProfileSheet(
+  Future<void> _showAddressSheet(
     BuildContext context,
     AuthViewModel authVm,
     AppUser user,
   ) async {
-    final nameCtrl = TextEditingController(text: user.name);
-    final phoneCtrl = TextEditingController(text: user.phone);
     final addressCtrl = TextEditingController(text: user.address);
     var locating = false;
 
@@ -77,25 +92,17 @@ class ProfileView extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               Text(
-                'Editar perfil',
+                'Dirección de entrega',
                 style: Theme.of(ctx).textTheme.titleLarge,
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: nameCtrl,
-                decoration: const InputDecoration(labelText: 'Nombre'),
-              ),
-              const SizedBox(height: AppSpacing.md),
-              TextField(
-                controller: phoneCtrl,
-                keyboardType: TextInputType.phone,
-                decoration: const InputDecoration(labelText: 'Teléfono'),
               ),
               const SizedBox(height: AppSpacing.md),
               TextField(
                 controller: addressCtrl,
                 maxLines: 2,
-                decoration: const InputDecoration(labelText: 'Dirección'),
+                decoration: const InputDecoration(
+                  labelText: 'Dirección guardada',
+                  prefixIcon: Icon(Icons.place_outlined),
+                ),
               ),
               const SizedBox(height: AppSpacing.sm),
               Align(
@@ -121,73 +128,22 @@ class ProfileView extends StatelessWidget {
               FilledButton(
                 onPressed: () async {
                   await authVm.updateProfileInfo(
-                    name: nameCtrl.text.trim(),
-                    phone: phoneCtrl.text.trim(),
+                    name: user.name,
+                    phone: user.phone,
                     address: addressCtrl.text.trim(),
                   );
                   if (sheetCtx.mounted) {
                     Navigator.of(sheetCtx).pop();
                   }
                 },
-                child: const Text('Guardar cambios'),
+                child: const Text('Guardar dirección'),
               ),
             ],
           ),
         ),
       ),
     );
-    nameCtrl.dispose();
-    phoneCtrl.dispose();
     addressCtrl.dispose();
-  }
-
-  void _showPrivacyDialog(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Privacidad y datos'),
-        content: const Text(
-          'HTMLStore utiliza la cámara únicamente cuando decides actualizar '
-          'tu foto de perfil o agregar imágenes de catálogo, la ubicación '
-          'cuando solicitas autocompletar tu dirección de entrega y la '
-          'biometría del sistema para confirmar compras si activas esa opción.',
-        ),
-        actions: [
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: const Text('Entendido'),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Future<void> _confirmDeleteAccount(
-    BuildContext context,
-    AuthViewModel authVm,
-  ) async {
-    final confirmed = await showDialog<bool>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('Eliminar cuenta'),
-        content: const Text(
-          'Se eliminarán tu sesión y datos de perfil almacenados en este dispositivo. ¿Deseas continuar?',
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Cancelar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
-    );
-    if (confirmed == true) {
-      await authVm.deleteCurrentAccount();
-    }
   }
 
   @override
@@ -195,19 +151,28 @@ class ProfileView extends StatelessWidget {
     final colors = context.storeColors;
     final textTheme = Theme.of(context).textTheme;
     final authVm = context.watch<AuthViewModel>();
-    final themeVm = context.watch<ThemeViewModel>();
-    final orderVm = context.watch<OrderViewModel>();
     final user = authVm.currentUser;
 
     if (user == null) {
       return Scaffold(
-        appBar: AppBar(title: const Text('Perfil')),
+        appBar: AppBar(
+          title: const Text('Perfil'),
+          actions: [
+            IconButton(
+              constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
+              tooltip: 'Ajustes',
+              onPressed: () =>
+                  Navigator.of(context).pushNamed(SettingsView.routeName),
+              icon: const Icon(Icons.settings_outlined),
+            ),
+            const SizedBox(width: AppSpacing.xs),
+          ],
+        ),
         body: const AuthView(),
       );
     }
 
-    final hasAvatar =
-        user.avatarPath != null && File(user.avatarPath!).existsSync();
+    final avatarProvider = _avatarImageProvider(user.avatarPath);
 
     return Scaffold(
       appBar: AppBar(
@@ -215,10 +180,12 @@ class ProfileView extends StatelessWidget {
         actions: [
           IconButton(
             constraints: const BoxConstraints(minWidth: 48, minHeight: 48),
-            tooltip: 'Editar perfil',
-            onPressed: () => _showEditProfileSheet(context, authVm, user),
-            icon: const Icon(Icons.edit_outlined),
+            tooltip: 'Ajustes',
+            onPressed: () =>
+                Navigator.of(context).pushNamed(SettingsView.routeName),
+            icon: const Icon(Icons.settings_outlined),
           ),
+          const SizedBox(width: AppSpacing.xs),
         ],
       ),
       body: ListView(
@@ -237,18 +204,17 @@ class ProfileView extends StatelessWidget {
                         CircleAvatar(
                           radius: 36,
                           backgroundColor: colors.elevatedSurface,
-                          backgroundImage:
-                              hasAvatar ? FileImage(File(user.avatarPath!)) : null,
-                          child: hasAvatar
-                              ? null
-                              : Text(
+                          backgroundImage: avatarProvider,
+                          child: avatarProvider == null
+                              ? Text(
                                   user.name.isNotEmpty
                                       ? user.name[0].toUpperCase()
                                       : 'U',
                                   style: textTheme.titleLarge?.copyWith(
                                     color: colors.brandWine,
                                   ),
-                                ),
+                                )
+                              : null,
                         ),
                         Container(
                           padding: const EdgeInsets.all(AppSpacing.xs),
@@ -278,23 +244,26 @@ class ProfileView extends StatelessWidget {
                             color: colors.textSecondary,
                           ),
                         ),
-                        const SizedBox(height: AppSpacing.sm),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: AppSpacing.md,
-                            vertical: AppSpacing.xs,
-                          ),
-                          decoration: BoxDecoration(
-                            color: colors.brandWine.withValues(alpha: 0.14),
-                            borderRadius: BorderRadius.circular(AppRadius.pill),
-                          ),
-                          child: Text(
-                            user.isAdmin ? 'Administrador' : 'Cliente',
-                            style: textTheme.labelMedium?.copyWith(
-                              color: colors.brandWine,
+                        if (user.isAdmin) ...[
+                          const SizedBox(height: AppSpacing.sm),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: AppSpacing.md,
+                              vertical: AppSpacing.xs,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colors.brandWine.withValues(alpha: 0.14),
+                              borderRadius:
+                                  BorderRadius.circular(AppRadius.pill),
+                            ),
+                            child: Text(
+                              'Admin',
+                              style: textTheme.labelMedium?.copyWith(
+                                color: colors.brandWine,
+                              ),
                             ),
                           ),
-                        ),
+                        ],
                       ],
                     ),
                   ),
@@ -302,128 +271,54 @@ class ProfileView extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(height: AppSpacing.md),
-          Card(
-            child: Column(
-              children: [
-                ListTile(
-                  leading: const Icon(Icons.phone_outlined),
-                  title: const Text('Teléfono'),
-                  subtitle: Text(
-                    user.phone.isEmpty ? 'Sin registrar' : user.phone,
-                  ),
-                ),
-                const Divider(height: 1),
-                ListTile(
-                  leading: const Icon(Icons.place_outlined),
-                  title: const Text('Dirección de entrega'),
-                  subtitle: Text(
-                    user.address.isEmpty ? 'Sin registrar' : user.address,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: AppSpacing.md),
-          Padding(
-            padding: const EdgeInsets.symmetric(vertical: AppSpacing.xs),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('Apariencia', style: textTheme.titleMedium),
-                const SizedBox(height: AppSpacing.md),
-                SizedBox(
-                  width: double.infinity,
-                  child: SegmentedButton<ThemeMode>(
-                    segments: const [
-                      ButtonSegment(
-                        value: ThemeMode.system,
-                        label: Text('Sistema'),
-                        icon: Icon(Icons.brightness_auto_outlined),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.light,
-                        label: Text('Claro'),
-                        icon: Icon(Icons.light_mode_outlined),
-                      ),
-                      ButtonSegment(
-                        value: ThemeMode.dark,
-                        label: Text('Oscuro'),
-                        icon: Icon(Icons.dark_mode_outlined),
-                      ),
-                    ],
-                    selected: {themeVm.themeMode},
-                    onSelectionChanged: (modes) {
-                      HapticFeedback.selectionClick();
-                      themeVm.setThemeMode(modes.first);
-                    },
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const Divider(height: AppSpacing.xl),
-          Column(
-            children: [
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
-                secondary: const Icon(Icons.fingerprint_rounded),
-                title: const Text('Confirmar compras con huella / rostro'),
-                subtitle: Text(
-                  authVm.hardwareSpecs.canAuthenticateBiometrics
-                      ? 'Solicita verificación biométrica al confirmar'
-                      : 'Biometría no configurada en este dispositivo',
-                ),
-                value: user.biometricEnabled,
-                onChanged: (value) async {
-                  final ok = await authVm.toggleBiometricLock(value);
-                  if (!ok && context.mounted) {
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'No se pudo verificar tu biometría en el dispositivo.',
-                        ),
-                      ),
-                    );
-                  }
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.privacy_tip_outlined),
-                title: const Text('Privacidad y seguridad de datos'),
-                trailing: const Icon(Icons.chevron_right_rounded),
-                onTap: () => _showPrivacyDialog(context),
-              ),
-            ],
-          ),
-          const Divider(height: AppSpacing.xl),
-          Column(
-            children: [
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: const Icon(Icons.logout_rounded),
-                title: const Text('Cerrar sesión'),
-                onTap: () async {
-                  await authVm.logout();
-                  await orderVm.refreshOrders();
-                },
-              ),
-              ListTile(
-                contentPadding: EdgeInsets.zero,
-                leading: Icon(
-                  Icons.delete_forever_outlined,
-                  color: colors.danger,
-                ),
-                title: Text(
-                  'Eliminar mi cuenta',
-                  style: TextStyle(color: colors.danger),
-                ),
-                onTap: () => _confirmDeleteAccount(context, authVm),
-              ),
-            ],
-          ),
           const SizedBox(height: AppSpacing.xl),
+          Text(
+            'Accesos rápidos',
+            style: textTheme.titleMedium,
+          ),
+          const SizedBox(height: AppSpacing.sm),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.receipt_long_outlined),
+            title: const Text('Mis pedidos'),
+            subtitle: const Text('Consulta historial y comprobantes PDF'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: onOpenOrders,
+          ),
+          const Divider(height: 1),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.favorite_border_rounded),
+            title: const Text('Favoritos'),
+            subtitle: const Text('Productos guardados en tu catálogo'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: onOpenFavorites,
+          ),
+          const Divider(height: 1),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.place_outlined),
+            title: const Text('Direcciones guardadas'),
+            subtitle: Text(
+              user.address.isEmpty ? 'Agrega una dirección con GPS' : user.address,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => _showAddressSheet(context, authVm, user),
+          ),
+          const Divider(height: 1),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            leading: const Icon(Icons.settings_outlined),
+            title: const Text('Ajustes'),
+            subtitle: const Text(
+              'Cuenta, tema, notificaciones, almacenamiento y estado Firebase',
+            ),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () =>
+                Navigator.of(context).pushNamed(SettingsView.routeName),
+          ),
         ],
       ),
     );

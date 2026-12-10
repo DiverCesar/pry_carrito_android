@@ -4,6 +4,7 @@ import '../domain/entities/product.dart';
 import '../presentation/views/cart/cart_view.dart';
 import '../presentation/views/orders/orders_view.dart';
 import '../presentation/views/product_detail/product_detail_view.dart';
+import '../presentation/views/settings/settings_view.dart';
 import '../presentation/views/shell/main_shell_view.dart';
 import '../presentation/views/splash/splash_view.dart';
 import '../presentation/views/store/store_view.dart';
@@ -41,6 +42,11 @@ class AppRoutes {
         return MaterialPageRoute<void>(
           settings: settings,
           builder: (_) => const OrdersView(),
+        );
+      case SettingsView.routeName:
+        return MaterialPageRoute<void>(
+          settings: settings,
+          builder: (_) => const SettingsView(),
         );
       case ProductDetailView.routeName:
         final product = settings.arguments;

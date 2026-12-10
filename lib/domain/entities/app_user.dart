@@ -8,6 +8,9 @@ class AppUser {
     required this.role,
     this.avatarPath,
     this.biometricEnabled = false,
+    this.offersSubscribed = true,
+    this.authProvider = 'password',
+    this.fcmToken,
     required this.createdAt,
   });
 
@@ -19,9 +22,13 @@ class AppUser {
   final String role; // 'customer' o 'admin'
   final String? avatarPath;
   final bool biometricEnabled;
+  final bool offersSubscribed;
+  final String authProvider; // 'password' o 'google.com'
+  final String? fcmToken;
   final DateTime createdAt;
 
-  bool get isAdmin => role == 'admin';
+  bool get isAdmin => role == 'admin' || role == 'Admin';
+  bool get isPasswordUser => authProvider == 'password';
 
   AppUser copyWith({
     String? name,
@@ -30,6 +37,9 @@ class AppUser {
     String? role,
     String? avatarPath,
     bool? biometricEnabled,
+    bool? offersSubscribed,
+    String? authProvider,
+    String? fcmToken,
   }) {
     return AppUser(
       id: id,
@@ -40,6 +50,9 @@ class AppUser {
       role: role ?? this.role,
       avatarPath: avatarPath ?? this.avatarPath,
       biometricEnabled: biometricEnabled ?? this.biometricEnabled,
+      offersSubscribed: offersSubscribed ?? this.offersSubscribed,
+      authProvider: authProvider ?? this.authProvider,
+      fcmToken: fcmToken ?? this.fcmToken,
       createdAt: createdAt,
     );
   }

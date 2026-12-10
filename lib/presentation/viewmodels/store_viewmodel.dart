@@ -1,7 +1,7 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/services/haptic_helper.dart';
 import '../../domain/entities/product.dart';
 import '../../domain/repositories/catalog_repository.dart';
 
@@ -64,13 +64,19 @@ class StoreViewModel extends ChangeNotifier {
   void selectCategoryTab(String tab) {
     if (_selectedCategoryTab == tab) return;
     _selectedCategoryTab = tab;
-    HapticFeedback.selectionClick();
+    HapticHelper.selection();
     notifyListeners();
   }
 
   void toggleFavoritesFilter() {
     _favoritesOnly = !_favoritesOnly;
-    HapticFeedback.selectionClick();
+    HapticHelper.selection();
+    notifyListeners();
+  }
+
+  void setFavoritesOnly(bool value) {
+    if (_favoritesOnly == value) return;
+    _favoritesOnly = value;
     notifyListeners();
   }
 
@@ -82,7 +88,7 @@ class StoreViewModel extends ChangeNotifier {
       _favoriteIds.remove(product.id);
     }
     notifyListeners();
-    await HapticFeedback.lightImpact();
+    await HapticHelper.light();
     await _catalogRepository.setFavorite(product.id, added);
     return added;
   }
@@ -108,7 +114,7 @@ class StoreViewModel extends ChangeNotifier {
     if (_selectedProduct?.id == product.id) {
       _selectedProduct = product;
     }
-    await HapticFeedback.mediumImpact();
+    await HapticHelper.medium();
     notifyListeners();
   }
 

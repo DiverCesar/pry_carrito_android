@@ -1,3 +1,5 @@
+import 'package:firebase_core/firebase_core.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -26,6 +28,8 @@ import 'routes/app_routes.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await Firebase.initializeApp();
+  FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
 
   final dbService = LocalDbService();
   final hardwareService = HardwareBridgeService();
@@ -59,6 +63,7 @@ Future<void> main() async {
         hardwareService: hardwareService,
         biometricService: biometricService,
         locationService: locationService,
+        fcmService: fcmService,
       ),
       storeViewModel: StoreViewModel(catalogRepository: catalogRepository),
       cartViewModel: CartViewModel(catalogRepository: catalogRepository),

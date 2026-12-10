@@ -32,6 +32,30 @@ class _ProductDetailViewState extends State<ProductDetailView> {
     'Empaque de regalo',
   ];
 
+  void _openImageZoom(BuildContext context, List<dynamic> images, int initialIndex) {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute<void>(
+        fullscreenDialog: true,
+        builder: (zoomCtx) => Scaffold(
+          appBar: AppBar(title: Text(widget.product.name)),
+          body: InteractiveViewer(
+            minScale: 1.0,
+            maxScale: 4.0,
+            child: Center(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.lg),
+                child: ProductImageView(
+                  image: widget.product.galleryImages[initialIndex],
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   void dispose() {
     _pageController.dispose();
@@ -107,11 +131,14 @@ class _ProductDetailViewState extends State<ProductDetailView> {
                     itemCount: images.length,
                     onPageChanged: storeVm.setCurrentImageIndex,
                     itemBuilder: (context, index) {
-                      final view = Padding(
-                        padding: const EdgeInsets.all(AppSpacing.xl),
-                        child: ProductImageView(
-                          image: images[index],
-                          fit: BoxFit.contain,
+                      final view = GestureDetector(
+                        onTap: () => _openImageZoom(context, images, index),
+                        child: Padding(
+                          padding: const EdgeInsets.all(AppSpacing.xl),
+                          child: ProductImageView(
+                            image: images[index],
+                            fit: BoxFit.contain,
+                          ),
                         ),
                       );
                       if (index == 0) {

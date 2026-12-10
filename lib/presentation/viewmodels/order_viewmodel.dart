@@ -1,10 +1,11 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/app_constants.dart';
+import '../../core/services/haptic_helper.dart';
 import '../../core/services/hardware_bridge_service.dart';
 import '../../core/services/pdf_invoice_service.dart';
 import '../../data/datasources/rest_api_datasource.dart';
@@ -37,6 +38,8 @@ class OrderViewModel extends ChangeNotifier {
   List<Order> _orders = const [];
   bool _isConnected = true;
   bool _isProcessing = false;
+  AppUser? _boundUser;
+  StreamSubscription<List<Order>>? _ordersSub;
 
   List<Order> get orders => _orders;
   bool get isConnected => _isConnected;
@@ -57,14 +60,34 @@ class OrderViewModel extends ChangeNotifier {
     await Future.wait([refreshOrders(), checkConnectivity()]);
   }
 
+  void bindToUser(AppUser? user) {
+    if (_boundUser?.id == user?.id && _ordersSub != null) return;
+    _boundUser = user;
+    _ordersSub?.cancel();
+    _ordersSub = null;
+
+    if (user == null) {
+      _orders = const [];
+      notifyListeners();
+      return;
+    }
+
+    _ordersSub = _orderRepository.watchOrders(user).listen((items) {
+      _orders = items;
+      notifyListeners();
+    });
+    unawaited(refreshOrders(user: user));
+  }
+
   Future<bool> checkConnectivity() async {
     _isConnected = await _restApi.hasInternetAccess();
     notifyListeners();
     return _isConnected;
   }
 
-  Future<void> refreshOrders() async {
-    _orders = await _orderRepository.getOrders();
+  Future<void> refreshOrders({AppUser? user}) async {
+    final target = user ?? _boundUser;
+    _orders = await _orderRepository.getOrders(user: target);
     notifyListeners();
   }
 
@@ -84,8 +107,8 @@ class OrderViewModel extends ChangeNotifier {
         ivaRate: AppConstants.ivaRate,
         deliveryMode: deliveryMode,
       );
-      await HapticFeedback.mediumImpact();
-      await refreshOrders();
+      await HapticHelper.medium();
+      await refreshOrders(user: user);
       return order;
     } finally {
       _isProcessing = false;
@@ -106,8 +129,8 @@ class OrderViewModel extends ChangeNotifier {
         order: order,
         nextStatus: nextStatus,
       );
-      await HapticFeedback.mediumImpact();
-      await refreshOrders();
+      await HapticHelper.medium();
+      await refreshOrders(user: actor);
       return updated;
     } finally {
       _isProcessing = false;
@@ -131,7 +154,8 @@ class OrderViewModel extends ChangeNotifier {
       return await _hardwareService.shareFile(
         path: file.path,
         subject: 'Factura HTMLStore ${order.id}',
-        text: 'Comprobante de compra ${order.id} - \$${order.total.toStringAsFixed(2)}',
+        text:
+            'Comprobante de compra ${order.id} - \$${order.total.toStringAsFixed(2)}',
       );
     } catch (e) {
       return NativeActionResult(
@@ -154,5 +178,11 @@ class OrderViewModel extends ChangeNotifier {
         errorMessage: e.toString().replaceFirst('Exception: ', ''),
       );
     }
+  }
+
+  @override
+  void dispose() {
+    _ordersSub?.cancel();
+    super.dispose();
   }
 }

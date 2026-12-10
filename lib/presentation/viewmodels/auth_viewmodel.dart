@@ -1,12 +1,14 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
 import '../../core/services/biometric_service.dart';
+import '../../core/services/fcm_service.dart';
+import '../../core/services/haptic_helper.dart';
 import '../../core/services/hardware_bridge_service.dart';
 import '../../core/services/location_service.dart';
 import '../../domain/entities/app_user.dart';
@@ -18,18 +20,21 @@ class AuthViewModel extends ChangeNotifier {
     required this._hardwareService,
     required this._biometricService,
     required this._locationService,
+    this._fcmService,
   });
 
   final AuthRepository _authRepository;
   final HardwareBridgeService _hardwareService;
   final BiometricService _biometricService;
   final LocationService _locationService;
+  final FcmService? _fcmService;
   final ImagePicker _imagePicker = ImagePicker();
 
   AppUser? _currentUser;
   List<AppUser> _users = const [];
   HardwareSpecs _hardwareSpecs = HardwareSpecs.fallback();
   bool _isBusy = false;
+  StreamSubscription<String>? _tokenSub;
 
   AppUser? get currentUser => _currentUser;
   List<AppUser> get users => _users;
@@ -45,6 +50,44 @@ class AuthViewModel extends ChangeNotifier {
       await _authRepository.seedDefaultAccounts();
       _currentUser = await _authRepository.getCurrentSessionUser();
       _hardwareSpecs = await _hardwareService.getHardwareSpecs();
+      await _syncUserPushState();
+      if (isAdmin) {
+        _users = await _authRepository.getAllUsers();
+      }
+      _tokenSub ??= _fcmService?.tokenChanges.listen((token) {
+        final user = _currentUser;
+        if (user != null) {
+          _currentUser = user.copyWith(fcmToken: token);
+          _authRepository.updateFcmToken(user.id, token);
+          notifyListeners();
+        }
+      });
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
+  }
+
+  Future<void> _syncUserPushState() async {
+    final user = _currentUser;
+    final fcm = _fcmService;
+    if (user == null || fcm == null) return;
+    final token = fcm.currentToken;
+    if (token != null && token.isNotEmpty) {
+      await _authRepository.updateFcmToken(user.id, token);
+      _currentUser = user.copyWith(fcmToken: token);
+    }
+    await fcm.syncOffersTopic(_currentUser!.offersSubscribed);
+  }
+
+  Future<void> login({required String email, required String password}) async {
+    _isBusy = true;
+    notifyListeners();
+    try {
+      _currentUser =
+          await _authRepository.login(email: email, password: password);
+      await _syncUserPushState();
+      await HapticHelper.light();
       if (isAdmin) {
         _users = await _authRepository.getAllUsers();
       }
@@ -54,12 +97,13 @@ class AuthViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> login({required String email, required String password}) async {
+  Future<void> signInWithGoogle() async {
     _isBusy = true;
     notifyListeners();
     try {
-      _currentUser = await _authRepository.login(email: email, password: password);
-      await HapticFeedback.lightImpact();
+      _currentUser = await _authRepository.signInWithGoogle();
+      await _syncUserPushState();
+      await HapticHelper.medium();
       if (isAdmin) {
         _users = await _authRepository.getAllUsers();
       }
@@ -88,15 +132,32 @@ class AuthViewModel extends ChangeNotifier {
         address: address,
         avatarPath: avatarPath,
       );
-      await HapticFeedback.mediumImpact();
+      await _syncUserPushState();
+      await HapticHelper.medium();
     } finally {
       _isBusy = false;
       notifyListeners();
     }
   }
 
+  Future<void> sendPasswordResetEmail(String email) async {
+    await _authRepository.sendPasswordResetEmail(email);
+    await HapticHelper.selection();
+  }
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  }) async {
+    await _authRepository.changePassword(
+      currentPassword: currentPassword,
+      newPassword: newPassword,
+    );
+    await HapticHelper.medium();
+  }
+
   Future<LocationAddressResult> fetchCurrentGpsAddress() async {
-    await HapticFeedback.selectionClick();
+    await HapticHelper.selection();
     return _locationService.getCurrentAddress();
   }
 
@@ -115,8 +176,9 @@ class AuthViewModel extends ChangeNotifier {
       await mediaDir.create(recursive: true);
     }
     final fileName = 'img_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final savedFile = await File(picked.path).copy(p.join(mediaDir.path, fileName));
-    await HapticFeedback.selectionClick();
+    final savedFile =
+        await File(picked.path).copy(p.join(mediaDir.path, fileName));
+    await HapticHelper.selection();
     return savedFile.path;
   }
 
@@ -145,6 +207,19 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<bool> toggleOffersSubscription(bool subscribed) async {
+    final user = _currentUser;
+    if (user == null) return false;
+    final ok = await (_fcmService?.syncOffersTopic(subscribed) ?? Future.value(true));
+    if (!ok) return false;
+    _currentUser = await _authRepository.updateProfile(
+      user.copyWith(offersSubscribed: subscribed),
+    );
+    await HapticHelper.selection();
+    notifyListeners();
+    return true;
+  }
+
   Future<bool> toggleBiometricLock(bool enable) async {
     final user = _currentUser;
     if (user == null) return false;
@@ -168,7 +243,7 @@ class AuthViewModel extends ChangeNotifier {
       subtitle: reason,
     );
     if (ok) {
-      await HapticFeedback.mediumImpact();
+      await HapticHelper.medium();
     }
     return ok;
   }
@@ -179,10 +254,10 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> deleteCurrentAccount() async {
+  Future<void> deleteCurrentAccount({String? currentPassword}) async {
     final user = _currentUser;
     if (user == null) return;
-    await _authRepository.deleteAccount(user.id);
+    await _authRepository.deleteAccount(user.id, currentPassword: currentPassword);
     _currentUser = null;
     _users = const [];
     notifyListeners();
@@ -193,5 +268,11 @@ class AuthViewModel extends ChangeNotifier {
     _currentUser = null;
     _users = const [];
     notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _tokenSub?.cancel();
+    super.dispose();
   }
 }

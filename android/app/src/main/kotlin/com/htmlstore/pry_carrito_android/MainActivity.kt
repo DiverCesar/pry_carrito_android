@@ -13,6 +13,7 @@ import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.CancellationSignal
@@ -21,7 +22,9 @@ import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import android.provider.Settings
 import androidx.core.app.ActivityCompat
+import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
@@ -91,6 +94,12 @@ class MainActivity : FlutterActivity() {
                         } else {
                             result.success(openLocalPdf(path))
                         }
+                    }
+                    "areNotificationsEnabled" -> {
+                        result.success(NotificationManagerCompat.from(this).areNotificationsEnabled())
+                    }
+                    "openNotificationSettings" -> {
+                        result.success(openAppNotificationSettings())
                     }
                     else -> result.notImplemented()
                 }
@@ -481,6 +490,25 @@ class MainActivity : FlutterActivity() {
         if (requestCode == REQUEST_KEYGUARD) {
             pendingKeyguardResult?.success(resultCode == Activity.RESULT_OK)
             pendingKeyguardResult = null
+        }
+    }
+
+    private fun openAppNotificationSettings(): Boolean {
+        return try {
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).apply {
+                    putExtra(Settings.EXTRA_APP_PACKAGE, packageName)
+                }
+            } else {
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                    data = Uri.fromParts("package", packageName, null)
+                }
+            }
+            intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

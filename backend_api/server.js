@@ -47,6 +47,7 @@ function createInitialState() {
     products: [],
     orders: [],
     notifications: [],
+    broadcastNotifications: [],
     deviceTokens: [],
   };
 }
@@ -101,55 +102,74 @@ function readBody(req) {
   });
 }
 
+async function sendFcmV1Message(projectId, fcmAccessToken, messagePayload) {
+  const body = JSON.stringify({ message: messagePayload });
+  return new Promise((resolve) => {
+    const req = https.request(
+      {
+        hostname: 'fcm.googleapis.com',
+        path: `/v1/projects/${projectId}/messages:send`,
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${fcmAccessToken}`,
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(body),
+        },
+      },
+      (resp) => {
+        const ok = resp.statusCode >= 200 && resp.statusCode < 300;
+        resp.resume();
+        resp.on('end', () => resolve(ok));
+      }
+    );
+    req.on('error', () => resolve(false));
+    req.write(body);
+    req.end();
+  });
+}
+
 async function dispatchFcmPush(notification) {
-  const projectId = process.env.FIREBASE_PROJECT_ID;
+  const projectId = process.env.FIREBASE_PROJECT_ID || 'htmlstore-espe-movil';
   const fcmAccessToken = process.env.FCM_ACCESS_TOKEN;
 
-  if (!projectId || !fcmAccessToken || db.deviceTokens.length === 0) {
-    return { mode: 'rest-local', delivered: db.deviceTokens.length };
+  if (!projectId || !fcmAccessToken) {
+    return { mode: 'rest-local', delivered: 0 };
+  }
+
+  if (notification.topic) {
+    const ok = await sendFcmV1Message(projectId, fcmAccessToken, {
+      topic: notification.topic,
+      notification: {
+        title: notification.title,
+        body: notification.body,
+      },
+      data: {
+        type: 'offer',
+        topic: String(notification.topic),
+      },
+    });
+    return { mode: 'fcm-topic-v1', delivered: ok ? 1 : 0 };
   }
 
   let sent = 0;
   for (const device of db.deviceTokens) {
-    if (notification.userId && device.userId && device.userId !== notification.userId) {
+    if (notification.userId && device.userId !== notification.userId) {
       continue;
     }
-    const body = JSON.stringify({
-      message: {
-        token: device.token,
-        notification: {
-          title: notification.title,
-          body: notification.body,
-        },
-        data: {
-          orderId: String(notification.orderId || ''),
-          orderStatus: String(notification.orderStatus || ''),
-        },
+    const ok = await sendFcmV1Message(projectId, fcmAccessToken, {
+      token: device.token,
+      notification: {
+        title: notification.title,
+        body: notification.body,
+      },
+      data: {
+        type: 'order',
+        userId: String(notification.userId || ''),
+        orderId: String(notification.orderId || ''),
+        orderStatus: String(notification.orderStatus || ''),
       },
     });
-
-    await new Promise((resolve) => {
-      const req = https.request(
-        {
-          hostname: 'fcm.googleapis.com',
-          path: `/v1/projects/${projectId}/messages:send`,
-          method: 'POST',
-          headers: {
-            Authorization: `Bearer ${fcmAccessToken}`,
-            'Content-Type': 'application/json',
-            'Content-Length': Buffer.byteLength(body),
-          },
-        },
-        (resp) => {
-          if (resp.statusCode >= 200 && resp.statusCode < 300) sent += 1;
-          resp.resume();
-          resp.on('end', resolve);
-        }
-      );
-      req.on('error', () => resolve());
-      req.write(body);
-      req.end();
-    });
+    if (ok) sent += 1;
   }
   return { mode: 'fcm-v1', delivered: sent };
 }
@@ -358,6 +378,26 @@ const server = http.createServer(async (req, res) => {
         orderStatus: body.orderStatus || 'Registrado',
       });
       return sendJson(res, 201, pushResult);
+    }
+
+    if (req.method === 'POST' && pathname === '/api/notifications/broadcast') {
+      const body = await readBody(req);
+      const topic = String(body.topic || 'htmlstore_offers');
+      const offer = {
+        id: `offer_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`,
+        topic,
+        title: body.title || 'Oferta especial en HTMLStore',
+        body: body.body || 'Descubre descuentos exclusivos disponibles en la tienda.',
+        type: 'offer',
+        createdAt: new Date().toISOString(),
+      };
+      if (!Array.isArray(db.broadcastNotifications)) {
+        db.broadcastNotifications = [];
+      }
+      db.broadcastNotifications.unshift(offer);
+      saveDb(db);
+      const dispatch = await dispatchFcmPush(offer);
+      return sendJson(res, 201, { offer, dispatch });
     }
 
     if (req.method === 'POST' && (pathname === '/api/devices/register-token' || pathname === '/api/devices/token')) {

@@ -132,4 +132,22 @@ class HardwareBridgeService {
       return NativeActionResult(ok: false, errorMessage: e.toString());
     }
   }
+
+  Future<bool> areNotificationsEnabled() async {
+    try {
+      final enabled = await _channel.invokeMethod<bool>('areNotificationsEnabled');
+      return enabled ?? true;
+    } catch (_) {
+      return true;
+    }
+  }
+
+  Future<bool> openNotificationSettings() async {
+    try {
+      final ok = await _channel.invokeMethod<bool>('openNotificationSettings');
+      return ok == true;
+    } catch (_) {
+      return false;
+    }
+  }
 }

@@ -7,6 +7,8 @@ abstract class AuthRepository {
 
   Future<AppUser> login({required String email, required String password});
 
+  Future<AppUser> signInWithGoogle();
+
   Future<AppUser> register({
     required String name,
     required String email,
@@ -16,9 +18,18 @@ abstract class AuthRepository {
     String? avatarPath,
   });
 
+  Future<void> sendPasswordResetEmail(String email);
+
+  Future<void> changePassword({
+    required String currentPassword,
+    required String newPassword,
+  });
+
+  Future<void> updateFcmToken(String userId, String token);
+
   Future<AppUser> updateProfile(AppUser user);
 
-  Future<void> deleteAccount(String userId);
+  Future<void> deleteAccount(String userId, {String? currentPassword});
 
   Future<void> logout();
 

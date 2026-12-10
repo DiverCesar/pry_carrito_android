@@ -4,24 +4,65 @@ service cloud.firestore {
   match /databases/{database}/documents {
 
     // ===============================================================
-    // Assumed Data Model
+    // Assumed Data Model (HTMLStore v1.2.0)
     // ===============================================================
     //
     // Collection: users
     // Document ID: {userId} (must match Firebase Auth UID)
-    // Fields:
-    //   - uid: string (required, immutable, must equal userId, 1..128 chars)
-    //   - name: string (required, 1..80 chars)
+    // Fields (supports legacy v1.1 + v1.2.0 Spanish/sync schema):
+    //   - uid: string (optional, immutable if set, must equal userId, 1..128 chars)
+    //   - name: string (optional if nombre present, 1..80 chars)
+    //   - nombre: string (optional if name present, 1..80 chars)
     //   - email: string (required, valid email format, <= 254 chars)
-    //   - phone: string (required, 0..25 chars)
-    //   - address: string (required, 0..160 chars)
-    //   - role: string (required, 'customer' or 'admin'; immutable for non-admins)
-    //   - avatarUrl: string (optional, empty or http/https URL, <= 500 chars)
+    //   - phone: string (optional, 0..25 chars)
+    //   - telefono: string (optional, 0..25 chars)
+    //   - address: string (optional, 0..160 chars)
+    //   - direccion: string (optional, 0..160 chars)
+    //   - role: string (optional if rol present, 'customer' or 'admin'; non-admin cannot set/change to 'admin')
+    //   - rol: string (optional if role present, 'customer', 'cliente', or 'admin'; non-admin cannot set/change to 'admin')
+    //   - avatarUrl: string|null (optional, empty or http/https URL, <= 1000 chars)
+    //   - photoUrl: string|null (optional, empty or http/https URL, <= 1000 chars)
+    //   - fcmToken: string|null (optional, <= 512 chars)
+    //   - offersSubscribed: bool (optional)
+    //   - biometricEnabled: bool (optional)
+    //   - createdAt: timestamp (optional if updatedAt present, immutable once set)
+    //   - updatedAt: timestamp (optional if createdAt present)
+    //
+    // Subcollection: users/{userId}/notifications
+    // Collection: notifications
+    // Document ID: {notifId}
+    // Fields:
+    //   - userId: string (required, immutable, 1..128 chars; must equal {userId} in subcollection)
+    //   - orderId: string (optional, 0..128 chars)
+    //   - orderStatus: string (optional, 0..60 chars)
+    //   - title: string (required, 1..160 chars)
+    //   - body: string (required, 1..1000 chars)
+    //   - type: string (optional, 1..40 chars)
+    //   - read: bool (optional if isRead present; owner may update)
+    //   - isRead: bool (optional if read present; owner may update)
+    //   - source: string (optional, 0..80 chars)
+    //   - createdAt: timestamp (optional if receivedAt present, immutable)
+    //   - receivedAt: timestamp (optional if createdAt present, immutable)
+    //
+    // Collection: broadcast_notifications
+    // Document ID: {notifId}
+    // Fields:
+    //   - title: string (required, 1..160 chars)
+    //   - body: string (required, 1..1000 chars)
+    //   - topic: string (optional, 1..80 chars)
+    //   - type: string (optional, 1..40 chars)
+    //   - source: string (optional, 0..80 chars)
+    //   - imageUrl: string|null (optional, empty or http/https URL, <= 1000 chars)
+    //   - orderId: string (optional, 0..128 chars)
+    //   - orderStatus: string (optional, 0..60 chars)
+    //   - createdBy: string (optional, immutable, 1..128 chars)
     //   - createdAt: timestamp (required, immutable)
+    //   - updatedAt: timestamp (optional)
     //
     // Collection: products
     // Document ID: {productId}
     // Fields:
+    //   - id: int (optional, >= 1, <= 1000000)
     //   - name: string (required, 1..120 chars)
     //   - price: number (required, >= 0, <= 10000000)
     //   - category: string (required, 1..60 chars)
@@ -29,11 +70,16 @@ service cloud.firestore {
     //   - description: string (required, 0..2000 chars)
     //   - sku: string (required, 1..64 chars)
     //   - featured: bool (required)
+    //   - galleryPaths: list of strings (optional, max 10 items, each 1..500 chars)
+    //   - createdAt: timestamp (optional)
+    //   - updatedAt: timestamp (optional)
     //
     // Collection: orders
     // Document ID: {orderId}
     // Fields:
+    //   - id: string (optional, immutable, 1..128 chars)
     //   - userId: string (required, immutable, must equal creator's auth UID)
+    //   - userName: string (optional, immutable, 0..80 chars)
     //   - items: list of maps (required, immutable, size 1..50)
     //   - subtotal: number (required, immutable, >= 0, <= 10000000)
     //   - iva: number (required, immutable, >= 0, <= 10000000)
@@ -42,17 +88,6 @@ service cloud.firestore {
     //   - deliveryMode: string (required, immutable, 1..60 chars)
     //   - createdAt: timestamp (required, immutable)
     //   - updatedAt: timestamp (required)
-    //
-    // Collection: notifications
-    // Document ID: {notifId}
-    // Fields:
-    //   - userId: string (required, immutable, 1..128 chars)
-    //   - title: string (required, 1..160 chars)
-    //   - body: string (required, 1..1000 chars)
-    //   - orderId: string (required, 1..128 chars)
-    //   - orderStatus: string (required, 1..60 chars)
-    //   - isRead: bool (required; only field owner can update)
-    //   - createdAt: timestamp (required, immutable)
     //
     // Collection: deviceTokens
     // Document ID: {tokenId}
@@ -76,14 +111,15 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    // Derive admin authority from Firebase Auth custom claims or the protected
-    // users/{uid} document (whose role field cannot be self-elevated).
+    // Derive admin authority strictly from Firebase Auth custom claims or the
+    // protected users/{uid} document (never from client-supplied request data).
     function isAdmin() {
       return isAuthenticated() && (
         request.auth.token.admin == true ||
         request.auth.token.role == 'admin' ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin')
+         (get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('role', '') == 'admin' ||
+          get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('rol', '') == 'admin'))
       );
     }
 
@@ -105,6 +141,29 @@ service cloud.firestore {
              request.resource.data[field].size() <= maxLen;
     }
 
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNullableString(data, field, minLen, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() >= minLen &&
+              data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalBool(data, field) {
+      return !(field in data) || data[field] is bool;
+    }
+
+    function isValidOptionalTimestamp(data, field) {
+      return !(field in data) || data[field] is timestamp;
+    }
+
     function isValidEmail(email) {
       return email is string &&
              email.size() <= 254 &&
@@ -116,11 +175,52 @@ service cloud.firestore {
              (url.matches("^https://.*") || url.matches("^http://.*"));
     }
 
-    function isValidOptionalAvatarUrl(data) {
-      return !('avatarUrl' in data) ||
-             (data.avatarUrl is string &&
-              data.avatarUrl.size() <= 500 &&
-              (data.avatarUrl == '' || isValidUrl(data.avatarUrl)));
+    function isValidOptionalUrl(data, field, maxLen) {
+      return !(field in data) ||
+             data[field] == null ||
+             (data[field] is string &&
+              data[field].size() <= maxLen &&
+              (data[field] == '' || isValidUrl(data[field])));
+    }
+
+    function isValidGalleryPathItem(paths, idx) {
+      return paths.size() <= idx ||
+             (paths[idx] is string &&
+              paths[idx].size() >= 1 &&
+              paths[idx].size() <= 500);
+    }
+
+    function isValidOptionalGalleryPaths(data) {
+      return !('galleryPaths' in data) ||
+             (data.galleryPaths is list &&
+              data.galleryPaths.size() <= 10 &&
+              isValidGalleryPathItem(data.galleryPaths, 0) &&
+              isValidGalleryPathItem(data.galleryPaths, 1) &&
+              isValidGalleryPathItem(data.galleryPaths, 2) &&
+              isValidGalleryPathItem(data.galleryPaths, 3) &&
+              isValidGalleryPathItem(data.galleryPaths, 4) &&
+              isValidGalleryPathItem(data.galleryPaths, 5) &&
+              isValidGalleryPathItem(data.galleryPaths, 6) &&
+              isValidGalleryPathItem(data.galleryPaths, 7) &&
+              isValidGalleryPathItem(data.galleryPaths, 8) &&
+              isValidGalleryPathItem(data.galleryPaths, 9));
+    }
+
+    // Prevent non-admin users from self-elevating or switching role/rol to 'admin'.
+    function isOwnerRoleAllowedOnCreate(data) {
+      return (!('role' in data) || data.role == 'customer') &&
+             (!('rol' in data) || data.rol in ['customer', 'cliente']);
+    }
+
+    function isOwnerRoleUnchanged() {
+      return (
+        (('role' in resource.data)
+          ? ('role' in request.resource.data && request.resource.data.role == resource.data.role)
+          : (!('role' in request.resource.data) || request.resource.data.role == 'customer')) &&
+        (('rol' in resource.data)
+          ? ('rol' in request.resource.data && request.resource.data.rol == resource.data.rol)
+          : (!('rol' in request.resource.data) || request.resource.data.rol in ['customer', 'cliente']))
+      );
     }
 
     // ===============================================================
@@ -129,49 +229,69 @@ service cloud.firestore {
 
     function isValidUser(data, userId) {
       return hasOnlyAllowedFields([
-               'uid', 'name', 'email', 'phone', 'address', 'role', 'avatarUrl', 'createdAt'
+               'uid', 'name', 'nombre', 'email',
+               'phone', 'telefono', 'address', 'direccion',
+               'role', 'rol', 'avatarUrl', 'photoUrl',
+               'fcmToken', 'offersSubscribed', 'biometricEnabled',
+               'createdAt', 'updatedAt'
              ]) &&
-             hasRequiredFields([
-               'uid', 'name', 'email', 'phone', 'address', 'role', 'createdAt'
-             ]) &&
-             validStringLength('uid', 1, 128) &&
-             data.uid == userId &&
-             validStringLength('name', 1, 80) &&
+             hasRequiredFields(['email']) &&
+             ('name' in data || 'nombre' in data) &&
+             ('role' in data || 'rol' in data) &&
+             ('createdAt' in data || 'updatedAt' in data) &&
+             (!('uid' in data) || (validStringLength('uid', 1, 128) && data.uid == userId)) &&
+             isValidOptionalString(data, 'name', 1, 80) &&
+             isValidOptionalString(data, 'nombre', 1, 80) &&
              isValidEmail(data.email) &&
-             validStringLength('phone', 0, 25) &&
-             validStringLength('address', 0, 160) &&
-             data.role is string &&
-             data.role in ['customer', 'admin'] &&
-             isValidOptionalAvatarUrl(data) &&
-             data.createdAt is timestamp;
+             isValidOptionalString(data, 'phone', 0, 25) &&
+             isValidOptionalString(data, 'telefono', 0, 25) &&
+             isValidOptionalString(data, 'address', 0, 160) &&
+             isValidOptionalString(data, 'direccion', 0, 160) &&
+             (!('role' in data) || (data.role is string && data.role in ['customer', 'admin'])) &&
+             (!('rol' in data) || (data.rol is string && data.rol in ['customer', 'cliente', 'admin'])) &&
+             isValidOptionalUrl(data, 'avatarUrl', 1000) &&
+             isValidOptionalUrl(data, 'photoUrl', 1000) &&
+             isValidOptionalNullableString(data, 'fcmToken', 0, 512) &&
+             isValidOptionalBool(data, 'offersSubscribed') &&
+             isValidOptionalBool(data, 'biometricEnabled') &&
+             isValidOptionalTimestamp(data, 'createdAt') &&
+             isValidOptionalTimestamp(data, 'updatedAt');
     }
 
     function isValidProduct(data) {
       return hasOnlyAllowedFields([
-               'name', 'price', 'category', 'stock', 'description', 'sku', 'featured'
+               'id', 'name', 'price', 'category', 'stock',
+               'description', 'sku', 'featured', 'galleryPaths',
+               'createdAt', 'updatedAt'
              ]) &&
              hasRequiredFields([
                'name', 'price', 'category', 'stock', 'description', 'sku', 'featured'
              ]) &&
+             (!('id' in data) || (data.id is int && data.id >= 1 && data.id <= 1000000)) &&
              validStringLength('name', 1, 120) &&
              data.price is number && data.price >= 0 && data.price <= 10000000 &&
              validStringLength('category', 1, 60) &&
              data.stock is int && data.stock >= 0 && data.stock <= 1000000 &&
              validStringLength('description', 0, 2000) &&
              validStringLength('sku', 1, 64) &&
-             data.featured is bool;
+             data.featured is bool &&
+             isValidOptionalGalleryPaths(data) &&
+             isValidOptionalTimestamp(data, 'createdAt') &&
+             isValidOptionalTimestamp(data, 'updatedAt');
     }
 
     function isValidOrder(data) {
       return hasOnlyAllowedFields([
-               'userId', 'items', 'subtotal', 'iva', 'total',
+               'id', 'userId', 'userName', 'items', 'subtotal', 'iva', 'total',
                'status', 'deliveryMode', 'createdAt', 'updatedAt'
              ]) &&
              hasRequiredFields([
                'userId', 'items', 'subtotal', 'iva', 'total',
                'status', 'deliveryMode', 'createdAt', 'updatedAt'
              ]) &&
+             isValidOptionalString(data, 'id', 1, 128) &&
              validStringLength('userId', 1, 128) &&
+             isValidOptionalString(data, 'userName', 0, 80) &&
              data.items is list &&
              data.items.size() >= 1 &&
              data.items.size() <= 50 &&
@@ -188,18 +308,42 @@ service cloud.firestore {
 
     function isValidNotification(data) {
       return hasOnlyAllowedFields([
-               'userId', 'title', 'body', 'orderId', 'orderStatus', 'isRead', 'createdAt'
+               'userId', 'orderId', 'orderStatus', 'title', 'body',
+               'type', 'read', 'isRead', 'source', 'createdAt', 'receivedAt'
              ]) &&
-             hasRequiredFields([
-               'userId', 'title', 'body', 'orderId', 'orderStatus', 'isRead', 'createdAt'
-             ]) &&
+             hasRequiredFields(['userId', 'title', 'body']) &&
+             ('read' in data || 'isRead' in data) &&
+             ('createdAt' in data || 'receivedAt' in data) &&
              validStringLength('userId', 1, 128) &&
+             isValidOptionalString(data, 'orderId', 0, 128) &&
+             isValidOptionalString(data, 'orderStatus', 0, 60) &&
              validStringLength('title', 1, 160) &&
              validStringLength('body', 1, 1000) &&
-             validStringLength('orderId', 1, 128) &&
-             validStringLength('orderStatus', 1, 60) &&
-             data.isRead is bool &&
-             data.createdAt is timestamp;
+             isValidOptionalString(data, 'type', 1, 40) &&
+             isValidOptionalBool(data, 'read') &&
+             isValidOptionalBool(data, 'isRead') &&
+             isValidOptionalString(data, 'source', 0, 80) &&
+             isValidOptionalTimestamp(data, 'createdAt') &&
+             isValidOptionalTimestamp(data, 'receivedAt');
+    }
+
+    function isValidBroadcastNotification(data) {
+      return hasOnlyAllowedFields([
+               'title', 'body', 'topic', 'type', 'source', 'imageUrl',
+               'orderId', 'orderStatus', 'createdBy', 'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields(['title', 'body', 'createdAt']) &&
+             validStringLength('title', 1, 160) &&
+             validStringLength('body', 1, 1000) &&
+             isValidOptionalString(data, 'topic', 1, 80) &&
+             isValidOptionalString(data, 'type', 1, 40) &&
+             isValidOptionalString(data, 'source', 0, 80) &&
+             isValidOptionalUrl(data, 'imageUrl', 1000) &&
+             isValidOptionalString(data, 'orderId', 0, 128) &&
+             isValidOptionalString(data, 'orderStatus', 0, 60) &&
+             isValidOptionalString(data, 'createdBy', 1, 128) &&
+             data.createdAt is timestamp &&
+             isValidOptionalTimestamp(data, 'updatedAt');
     }
 
     function isValidDeviceToken(data) {
@@ -220,17 +364,63 @@ service cloud.firestore {
       allow read: if isOwner(userId) || isAdmin();
       allow create: if isAuthenticated() &&
                        isValidUser(request.resource.data, userId) &&
-                       ((isOwner(userId) && request.resource.data.role == 'customer') ||
+                       ((isOwner(userId) && isOwnerRoleAllowedOnCreate(request.resource.data)) ||
                         isAdmin());
       allow update: if isAuthenticated() &&
                        isValidUser(request.resource.data, userId) &&
                        areImmutableFieldsUnchanged(['uid', 'createdAt']) &&
-                       ((isOwner(userId) && request.resource.data.role == resource.data.role) ||
+                       ((isOwner(userId) && isOwnerRoleUnchanged()) ||
                         isAdmin());
       allow delete: if isOwner(userId) || isAdmin();
+
+      // 1a. Private per-user order notifications
+      match /notifications/{notifId} {
+        allow read: if isOwner(userId) || isAdmin();
+        allow create: if isAuthenticated() &&
+                         isValidNotification(request.resource.data) &&
+                         request.resource.data.userId == userId &&
+                         (isOwner(userId) || isAdmin());
+        allow update: if isAuthenticated() &&
+                         isValidNotification(request.resource.data) &&
+                         request.resource.data.userId == userId &&
+                         areImmutableFieldsUnchanged(['userId', 'createdAt', 'receivedAt']) &&
+                         (isAdmin() ||
+                          (isOwner(userId) &&
+                           request.resource.data.diff(resource.data).affectedKeys()
+                             .hasOnly(['read', 'isRead'])));
+        allow delete: if isOwner(userId) || isAdmin();
+      }
     }
 
-    // 2. Product catalog (publicly readable; admin-only writes)
+    // 2. Top-level private notifications (owner create/read/read-flag/delete; admin full CRUD)
+    match /notifications/{notifId} {
+      allow read: if isAuthenticated() &&
+                     (resource.data.userId == request.auth.uid || isAdmin());
+      allow create: if isAuthenticated() &&
+                       isValidNotification(request.resource.data) &&
+                       (request.resource.data.userId == request.auth.uid || isAdmin());
+      allow update: if isAuthenticated() &&
+                       isValidNotification(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['userId', 'createdAt', 'receivedAt']) &&
+                       (isAdmin() ||
+                        (resource.data.userId == request.auth.uid &&
+                         request.resource.data.diff(resource.data).affectedKeys()
+                           .hasOnly(['read', 'isRead'])));
+      allow delete: if isAuthenticated() &&
+                       (resource.data.userId == request.auth.uid || isAdmin());
+    }
+
+    // 3. Global broadcast offer notifications (authenticated read; admin write)
+    match /broadcast_notifications/{notifId} {
+      allow read: if isAuthenticated();
+      allow create: if isAdmin() && isValidBroadcastNotification(request.resource.data);
+      allow update: if isAdmin() &&
+                       isValidBroadcastNotification(request.resource.data) &&
+                       areImmutableFieldsUnchanged(['createdAt', 'createdBy']);
+      allow delete: if isAdmin();
+    }
+
+    // 4. Product catalog (publicly readable; admin-only writes)
     match /products/{productId} {
       allow read: if true;
       allow create: if isAdmin() && isValidProduct(request.resource.data);
@@ -238,7 +428,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // 3. Orders (owner create/read; admin read/status-update/delete)
+    // 5. Orders (owner create/read; admin read/status-update/delete)
     match /orders/{orderId} {
       allow read: if isAuthenticated() &&
                      (resource.data.userId == request.auth.uid || isAdmin());
@@ -253,22 +443,7 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // 4. Notifications (owner read & isRead-only update; admin/server create & delete)
-    match /notifications/{notifId} {
-      allow read: if isAuthenticated() &&
-                     (resource.data.userId == request.auth.uid || isAdmin());
-      allow create: if isAdmin() && isValidNotification(request.resource.data);
-      allow update: if isAuthenticated() &&
-                       isValidNotification(request.resource.data) &&
-                       areImmutableFieldsUnchanged(['userId', 'createdAt']) &&
-                       (isAdmin() ||
-                        (resource.data.userId == request.auth.uid &&
-                         request.resource.data.diff(resource.data).affectedKeys()
-                           .hasOnly(['isRead'])));
-      allow delete: if isAdmin();
-    }
-
-    // 5. Device FCM tokens (strictly owner-scoped CRUD)
+    // 6. Device FCM tokens (strictly owner-scoped CRUD)
     match /deviceTokens/{tokenId} {
       allow read: if isAuthenticated() && resource.data.userId == request.auth.uid;
       allow create: if isAuthenticated() &&
@@ -281,7 +456,7 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && resource.data.userId == request.auth.uid;
     }
 
-    // 6. Explicit catch-all deny rule
+    // 7. Explicit catch-all deny rule
     match /{document=**} {
       allow read, write: if false;
     }

@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
+import '../../core/services/haptic_helper.dart';
 import '../../core/theme/htmlstore_colors.dart';
 import '../../domain/entities/product.dart';
 import 'metallic_sheen_overlay.dart';
@@ -48,12 +48,21 @@ class ProductCard extends StatefulWidget {
 
 class _ProductCardState extends State<ProductCard> {
   bool _sheenActive = false;
+  double _heartScale = 1.0;
 
   void _triggerSheen() {
-    HapticFeedback.selectionClick();
+    HapticHelper.selection();
     setState(() => _sheenActive = true);
     Future<void>.delayed(const Duration(milliseconds: 650), () {
       if (mounted) setState(() => _sheenActive = false);
+    });
+  }
+
+  void _handleDoubleTapFavorite() {
+    widget.onToggleFavorite();
+    setState(() => _heartScale = 1.28);
+    Future<void>.delayed(const Duration(milliseconds: 180), () {
+      if (mounted) setState(() => _heartScale = 1.0);
     });
   }
 
@@ -178,7 +187,7 @@ class _ProductCardState extends State<ProductCard> {
   }
 
   Future<void> _showLongPressMenu(Offset position) async {
-    await HapticFeedback.mediumImpact();
+    await HapticHelper.medium();
     if (!mounted) return;
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final selected = await showMenu<ProductMenuOption>(
@@ -217,7 +226,7 @@ class _ProductCardState extends State<ProductCard> {
                 child: InkWell(
                   onTapDown: (_) => _triggerSheen(),
                   onTap: widget.onTapDetail,
-                  onDoubleTap: widget.onToggleFavorite,
+                  onDoubleTap: _handleDoubleTapFavorite,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
@@ -329,12 +338,17 @@ class _ProductCardState extends State<ProductCard> {
                             shape: BoxShape.circle,
                             border: Border.all(color: colors.hairline),
                           ),
-                          child: Icon(
-                            widget.isFavorite
-                                ? Icons.favorite_rounded
-                                : Icons.favorite_border_rounded,
-                            size: 18,
-                            color: colors.brandWine,
+                          child: AnimatedScale(
+                            scale: _heartScale,
+                            duration: const Duration(milliseconds: 180),
+                            curve: Curves.easeOutBack,
+                            child: Icon(
+                              widget.isFavorite
+                                  ? Icons.favorite_rounded
+                                  : Icons.favorite_border_rounded,
+                              size: 18,
+                              color: colors.brandWine,
+                            ),
                           ),
                         ),
                       ),
