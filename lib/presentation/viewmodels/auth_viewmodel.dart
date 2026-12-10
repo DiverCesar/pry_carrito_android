@@ -1,11 +1,14 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
+import '../../core/services/biometric_service.dart';
 import '../../core/services/hardware_bridge_service.dart';
+import '../../core/services/location_service.dart';
 import '../../domain/entities/app_user.dart';
 import '../../domain/repositories/auth_repository.dart';
 
@@ -13,17 +16,20 @@ class AuthViewModel extends ChangeNotifier {
   AuthViewModel({
     required this._authRepository,
     required this._hardwareService,
+    required this._biometricService,
+    required this._locationService,
   });
 
   final AuthRepository _authRepository;
   final HardwareBridgeService _hardwareService;
+  final BiometricService _biometricService;
+  final LocationService _locationService;
   final ImagePicker _imagePicker = ImagePicker();
 
   AppUser? _currentUser;
   List<AppUser> _users = const [];
   HardwareSpecs _hardwareSpecs = HardwareSpecs.fallback();
   bool _isBusy = false;
-  bool _biometricVerifiedThisSession = false;
 
   AppUser? get currentUser => _currentUser;
   List<AppUser> get users => _users;
@@ -31,7 +37,6 @@ class AuthViewModel extends ChangeNotifier {
   bool get isBusy => _isBusy;
   bool get isLoggedIn => _currentUser != null;
   bool get isAdmin => _currentUser?.isAdmin == true;
-  bool get biometricVerifiedThisSession => _biometricVerifiedThisSession;
 
   Future<void> initialize() async {
     _isBusy = true;
@@ -54,7 +59,7 @@ class AuthViewModel extends ChangeNotifier {
     notifyListeners();
     try {
       _currentUser = await _authRepository.login(email: email, password: password);
-      await _hardwareService.vibrate('success');
+      await HapticFeedback.lightImpact();
       if (isAdmin) {
         _users = await _authRepository.getAllUsers();
       }
@@ -83,11 +88,16 @@ class AuthViewModel extends ChangeNotifier {
         address: address,
         avatarPath: avatarPath,
       );
-      await _hardwareService.vibrate('success');
+      await HapticFeedback.mediumImpact();
     } finally {
       _isBusy = false;
       notifyListeners();
     }
+  }
+
+  Future<LocationAddressResult> fetchCurrentGpsAddress() async {
+    await HapticFeedback.selectionClick();
+    return _locationService.getCurrentAddress();
   }
 
   Future<String?> pickAndPersistImage(ImageSource source) async {
@@ -100,13 +110,13 @@ class AuthViewModel extends ChangeNotifier {
     if (picked == null) return null;
 
     final docsDir = await getApplicationDocumentsDirectory();
-    final avatarsDir = Directory(p.join(docsDir.path, 'avatars'));
-    if (!await avatarsDir.exists()) {
-      await avatarsDir.create(recursive: true);
+    final mediaDir = Directory(p.join(docsDir.path, 'media'));
+    if (!await mediaDir.exists()) {
+      await mediaDir.create(recursive: true);
     }
-    final fileName = 'avatar_${DateTime.now().millisecondsSinceEpoch}.jpg';
-    final savedFile = await File(picked.path).copy(p.join(avatarsDir.path, fileName));
-    await _hardwareService.vibrate('light');
+    final fileName = 'img_${DateTime.now().millisecondsSinceEpoch}.jpg';
+    final savedFile = await File(picked.path).copy(p.join(mediaDir.path, fileName));
+    await HapticFeedback.selectionClick();
     return savedFile.path;
   }
 
@@ -139,9 +149,9 @@ class AuthViewModel extends ChangeNotifier {
     final user = _currentUser;
     if (user == null) return false;
     if (enable) {
-      final ok = await _hardwareService.authenticateBiometric(
-        title: 'Activar seguridad biométrica',
-        subtitle: 'Verifica tu huella o PIN para proteger tus compras',
+      final ok = await _biometricService.authenticate(
+        title: 'Confirmación biométrica',
+        subtitle: 'Activa tu huella o rostro para confirmar compras',
       );
       if (!ok) return false;
     }
@@ -153,14 +163,12 @@ class AuthViewModel extends ChangeNotifier {
   }
 
   Future<bool> verifyBiometricChallenge({required String reason}) async {
-    final ok = await _hardwareService.authenticateBiometric(
-      title: 'HTMLStore Seguridad',
+    final ok = await _biometricService.authenticate(
+      title: 'Confirmación de seguridad',
       subtitle: reason,
     );
     if (ok) {
-      _biometricVerifiedThisSession = true;
-      await _hardwareService.vibrate('medium');
-      notifyListeners();
+      await HapticFeedback.mediumImpact();
     }
     return ok;
   }
@@ -177,7 +185,6 @@ class AuthViewModel extends ChangeNotifier {
     await _authRepository.deleteAccount(user.id);
     _currentUser = null;
     _users = const [];
-    _biometricVerifiedThisSession = false;
     notifyListeners();
   }
 
@@ -185,7 +192,6 @@ class AuthViewModel extends ChangeNotifier {
     await _authRepository.logout();
     _currentUser = null;
     _users = const [];
-    _biometricVerifiedThisSession = false;
     notifyListeners();
   }
 }

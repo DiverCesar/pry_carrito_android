@@ -358,4 +358,8 @@ class HtmlStoreDbHelper(context: Context) : SQLiteOpenHelper(context, DB_NAME, n
         val cv = ContentValues().apply { put("is_read", 1) }
         writableDatabase.update("notifications", cv, null, null)
     }
+
+    fun deleteNotification(id: String) {
+        writableDatabase.delete("notifications", "id = ?", arrayOf(id))
+    }
 }

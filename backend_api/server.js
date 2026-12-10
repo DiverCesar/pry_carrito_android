@@ -314,16 +314,24 @@ const server = http.createServer(async (req, res) => {
       order.updatedAt = new Date().toISOString();
       saveDb(db);
 
+      const firstItem =
+        order.items.length > 0 ? order.items[0].productName || 'tu compra' : 'tu compra';
+      const firstTitles = {
+        Registrado: `Pedido ${order.id} confirmado`,
+        'En preparación': 'Tu pedido está en preparación',
+        Listo: '¡Pedido listo!',
+        Entregado: 'Pedido entregado',
+      };
       const messages = {
-        Registrado: `Tu pedido ${order.id} fue registrado.`,
-        'En preparación': `Estamos preparando tus artículos del pedido ${order.id}.`,
-        Listo: `¡Tu pedido ${order.id} está listo para ${order.deliveryMode.toLowerCase()}!`,
-        Entregado: `Pedido ${order.id} entregado. ¡Gracias por comprar en HTMLStore!`,
+        Registrado: `Recibimos tu orden por $${order.total.toFixed(2)}. Te avisaremos cuando empiece a prepararse.`,
+        'En preparación': `Estamos alistando tu ${firstItem}.`,
+        Listo: `Tu orden ${order.id} ya está lista para entrega.`,
+        Entregado: 'Gracias por comprar en HTMLStore.',
       };
 
       const pushResult = await createAndDispatchNotification({
         userId: order.userId,
-        title: `Pedido ${order.id}: ${nextStatus}`,
+        title: firstTitles[nextStatus] || `Pedido ${order.id}`,
         body: messages[nextStatus],
         orderId: order.id,
         orderStatus: nextStatus,
@@ -352,7 +360,7 @@ const server = http.createServer(async (req, res) => {
       return sendJson(res, 201, pushResult);
     }
 
-    if (req.method === 'POST' && pathname === '/api/devices/register-token') {
+    if (req.method === 'POST' && (pathname === '/api/devices/register-token' || pathname === '/api/devices/token')) {
       const body = await readBody(req);
       if (!body.token) {
         return sendJson(res, 400, { error: 'Token requerido.' });

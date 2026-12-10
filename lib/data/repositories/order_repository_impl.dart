@@ -1,5 +1,5 @@
+import '../../core/services/fcm_service.dart';
 import '../../core/services/local_db_service.dart';
-import '../../core/services/notification_service.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/push_notification_item.dart';
 import '../../domain/repositories/order_repository.dart';
@@ -9,12 +9,12 @@ class OrderRepositoryImpl implements OrderRepository {
   OrderRepositoryImpl({
     required this._dbService,
     required this._restApi,
-    required this._notificationService,
+    required this._fcmService,
   });
 
   final LocalDbService _dbService;
   final RestApiDatasource _restApi;
-  final NotificationService _notificationService;
+  final FcmService _fcmService;
 
   @override
   Future<List<Order>> getOrders() async {
@@ -32,22 +32,17 @@ class OrderRepositoryImpl implements OrderRepository {
           id: 'notif_${DateTime.now().millisecondsSinceEpoch}',
           userId: order.userId,
           title: 'Pedido ${order.id} confirmado',
-          body: 'Tu compra por \$${order.total.toStringAsFixed(2)} USD fue registrada.',
+          body:
+              'Recibimos tu orden por \$${order.total.toStringAsFixed(2)}. Te avisaremos cuando empiece a prepararse.',
           orderId: order.id,
           orderStatus: order.status,
-          source: 'Local + REST Fallback',
+          source: 'HTMLStore',
           isRead: false,
           receivedAt: DateTime.now(),
         );
 
     await _dbService.insertNotification(notification.toDbMap());
-    await _notificationService.showOrderPush(
-      id: DateTime.now().millisecondsSinceEpoch % 100000,
-      title: notification.title,
-      body: notification.body,
-      payload: order.id,
-    );
-
+    await _fcmService.emitForegroundNotification(notification);
     return order;
   }
 
@@ -64,34 +59,42 @@ class OrderRepositoryImpl implements OrderRepository {
       status: nextStatus,
     );
 
-    final statusBodies = {
-      'Registrado': 'Tu pedido ${order.id} fue registrado.',
-      'En preparación': 'Estamos preparando tu pedido ${order.id} en bodega.',
-      'Listo': '¡Tu pedido ${order.id} está listo para ${order.deliveryMode.toLowerCase()}!',
-      'Entregado': 'Pedido ${order.id} entregado. ¡Gracias por elegir HTMLStore!',
+    final firstProductName =
+        order.items.isNotEmpty ? order.items.first.productName : 'tu pedido';
+    final (title, body) = switch (nextStatus) {
+      'Registrado' => (
+          'Pedido ${order.id} confirmado',
+          'Recibimos tu orden por \$${order.total.toStringAsFixed(2)}. Te avisaremos cuando empiece a prepararse.',
+        ),
+      'En preparación' => (
+          'Tu pedido está en preparación',
+          'Estamos alistando tu $firstProductName.',
+        ),
+      'Listo' => (
+          '¡Pedido listo!',
+          'Tu orden ${order.id} ya está lista para entrega.',
+        ),
+      _ => (
+          'Pedido entregado',
+          'Gracias por comprar en HTMLStore.',
+        ),
     };
 
     final notification = serverPush ??
         PushNotificationItem(
           id: 'notif_${now.millisecondsSinceEpoch}',
           userId: order.userId,
-          title: 'Pedido ${order.id}: $nextStatus',
-          body: statusBodies[nextStatus] ?? 'Estado actualizado a $nextStatus.',
+          title: title,
+          body: body,
           orderId: order.id,
           orderStatus: nextStatus,
-          source: 'Local + REST Fallback',
+          source: 'HTMLStore',
           isRead: false,
           receivedAt: now,
         );
 
     await _dbService.insertNotification(notification.toDbMap());
-    await _notificationService.showOrderPush(
-      id: now.millisecondsSinceEpoch % 100000,
-      title: notification.title,
-      body: notification.body,
-      payload: order.id,
-    );
-
+    await _fcmService.emitForegroundNotification(notification);
     return order.copyWith(status: nextStatus, updatedAt: now);
   }
 
@@ -125,18 +128,13 @@ class OrderRepositoryImpl implements OrderRepository {
           body: body,
           orderId: orderId,
           orderStatus: orderStatus,
-          source: 'Local Push Simulator',
+          source: 'HTMLStore',
           isRead: false,
           receivedAt: DateTime.now(),
         );
 
     await _dbService.insertNotification(item.toDbMap());
-    await _notificationService.showOrderPush(
-      id: DateTime.now().millisecondsSinceEpoch % 100000,
-      title: item.title,
-      body: item.body,
-      payload: orderId,
-    );
+    await _fcmService.emitForegroundNotification(item);
     return item;
   }
 
@@ -148,5 +146,10 @@ class OrderRepositoryImpl implements OrderRepository {
   @override
   Future<void> markAllNotificationsRead() async {
     await _dbService.markAllNotificationsRead();
+  }
+
+  @override
+  Future<void> deleteNotification(String id) async {
+    await _dbService.deleteNotification(id);
   }
 }

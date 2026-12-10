@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../core/constants/app_constants.dart';
@@ -10,7 +11,6 @@ import '../../data/datasources/rest_api_datasource.dart';
 import '../../domain/entities/app_user.dart';
 import '../../domain/entities/order.dart';
 import '../../domain/entities/product.dart';
-import '../../domain/entities/push_notification_item.dart';
 import '../../domain/repositories/order_repository.dart';
 import '../../domain/usecases/place_order_usecase.dart';
 import '../../domain/usecases/update_order_status_usecase.dart';
@@ -35,18 +35,12 @@ class OrderViewModel extends ChangeNotifier {
   static const _apiUrlPrefKey = 'htmlstore_rest_api_url';
 
   List<Order> _orders = const [];
-  List<PushNotificationItem> _notifications = const [];
-  bool _restServerOnline = false;
+  bool _isConnected = true;
   bool _isProcessing = false;
 
   List<Order> get orders => _orders;
-  List<PushNotificationItem> get notifications => _notifications;
-  bool get restServerOnline => _restServerOnline;
+  bool get isConnected => _isConnected;
   bool get isProcessing => _isProcessing;
-  String get apiBaseUrl => _restApi.baseUrl;
-
-  int get unreadNotificationsCount =>
-      _notifications.where((n) => !n.isRead).length;
 
   List<Order> ordersForUser(AppUser? user) {
     if (user == null) return const [];
@@ -60,29 +54,18 @@ class OrderViewModel extends ChangeNotifier {
     if (savedUrl != null && savedUrl.isNotEmpty) {
       _restApi.updateBaseUrl(savedUrl);
     }
-    await Future.wait([
-      refreshOrdersAndNotifications(),
-      checkRestHealth(),
-    ]);
+    await Future.wait([refreshOrders(), checkConnectivity()]);
   }
 
-  Future<void> updateApiUrl(String url) async {
-    _restApi.updateBaseUrl(url);
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_apiUrlPrefKey, _restApi.baseUrl);
-    await checkRestHealth();
-  }
-
-  Future<bool> checkRestHealth() async {
+  Future<bool> checkConnectivity() async {
     final health = await _restApi.checkHealth();
-    _restServerOnline = health != null;
+    _isConnected = health != null;
     notifyListeners();
-    return _restServerOnline;
+    return _isConnected;
   }
 
-  Future<void> refreshOrdersAndNotifications() async {
+  Future<void> refreshOrders() async {
     _orders = await _orderRepository.getOrders();
-    _notifications = await _orderRepository.getNotifications();
     notifyListeners();
   }
 
@@ -102,8 +85,8 @@ class OrderViewModel extends ChangeNotifier {
         ivaRate: AppConstants.ivaRate,
         deliveryMode: deliveryMode,
       );
-      await _hardwareService.vibrate('success');
-      await refreshOrdersAndNotifications();
+      await HapticFeedback.mediumImpact();
+      await refreshOrders();
       return order;
     } finally {
       _isProcessing = false;
@@ -124,8 +107,8 @@ class OrderViewModel extends ChangeNotifier {
         order: order,
         nextStatus: nextStatus,
       );
-      await _hardwareService.vibrate('medium');
-      await refreshOrdersAndNotifications();
+      await HapticFeedback.mediumImpact();
+      await refreshOrders();
       return updated;
     } finally {
       _isProcessing = false;
@@ -133,31 +116,10 @@ class OrderViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> sendTestPush({required String userId}) async {
-    await _orderRepository.dispatchCustomPush(
-      userId: userId,
-      title: 'HTMLStore Alert · Promo Activa',
-      body: 'Notificación de prueba recibida vía REST Push Dispatcher.',
-      orderStatus: 'Listo',
-    );
-    await _hardwareService.vibrate('medium');
-    await refreshOrdersAndNotifications();
-  }
-
-  Future<void> markNotificationRead(String id) async {
-    await _orderRepository.markNotificationRead(id);
-    await refreshOrdersAndNotifications();
-  }
-
-  Future<void> markAllRead() async {
-    await _orderRepository.markAllNotificationsRead();
-    await refreshOrdersAndNotifications();
-  }
-
   Future<File> generateInvoiceFile({
     required Order order,
     required AppUser user,
-  }) async {
+  }) {
     return _pdfInvoiceService.generateOrderInvoice(order: order, user: user);
   }
 
@@ -169,7 +131,7 @@ class OrderViewModel extends ChangeNotifier {
     return _hardwareService.shareFile(
       path: file.path,
       subject: 'Factura HTMLStore ${order.id}',
-      text: 'Comprobante de compra ${order.id} - Total \$${order.total.toStringAsFixed(2)} USD',
+      text: 'Comprobante de compra ${order.id} - \$${order.total.toStringAsFixed(2)}',
     );
   }
 

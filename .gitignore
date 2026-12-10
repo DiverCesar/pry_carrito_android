@@ -46,3 +46,10 @@ app.*.map.json
 
 # Widget Preview related
 .widget_preview/
+
+# Local prompt & backend runtime state
+mega_prompt_htmlstore_flutter_play_store_grade.md
+backend_api/data.json
+android/key.properties
+android/app/google-services.json
+

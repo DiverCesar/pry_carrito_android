@@ -24,4 +24,6 @@ abstract class OrderRepository {
   Future<void> markNotificationRead(String id);
 
   Future<void> markAllNotificationsRead();
+
+  Future<void> deleteNotification(String id);
 }

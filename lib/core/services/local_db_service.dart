@@ -161,4 +161,10 @@ class LocalDbService {
       await _channel.invokeMethod('markAllNotificationsRead');
     } catch (_) {}
   }
+
+  Future<void> deleteNotification(String id) async {
+    try {
+      await _channel.invokeMethod('deleteNotification', {'id': id});
+    } catch (_) {}
+  }
 }

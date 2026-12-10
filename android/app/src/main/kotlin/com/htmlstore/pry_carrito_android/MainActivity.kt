@@ -1,47 +1,52 @@
 package com.htmlstore.pry_carrito_android
 
+import android.Manifest
 import android.app.Activity
 import android.app.KeyguardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
+import android.location.Geocoder
+import android.location.Location
+import android.location.LocationListener
+import android.location.LocationManager
 import android.os.Build
+import android.os.Bundle
 import android.os.CancellationSignal
+import android.os.Handler
+import android.os.Looper
 import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
+import androidx.core.app.ActivityCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
-import io.flutter.plugin.common.EventChannel
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
-import kotlin.math.sqrt
+import java.util.Locale
 
 class MainActivity : FlutterActivity() {
 
     companion object {
         private const val HARDWARE_CHANNEL = "com.htmlstore.pry_carrito/hardware"
-        private const val SENSORS_CHANNEL = "com.htmlstore.pry_carrito/sensors"
         private const val SQLITE_CHANNEL = "com.htmlstore.pry_carrito/sqlite"
         private const val REQUEST_KEYGUARD = 4102
+        private const val REQUEST_LOCATION_PERMISSION = 4103
     }
 
     private lateinit var dbHelper: HtmlStoreDbHelper
     private var pendingKeyguardResult: MethodChannel.Result? = null
+    private var pendingLocationResult: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         dbHelper = HtmlStoreDbHelper(applicationContext)
 
         setupHardwareChannel(flutterEngine)
-        setupSensorsChannel(flutterEngine)
         setupSqliteChannel(flutterEngine)
     }
 
@@ -60,6 +65,12 @@ class MainActivity : FlutterActivity() {
                         val subtitle = call.argument<String>("subtitle")
                             ?: "Confirma tu identidad para continuar"
                         authenticateUser(title, subtitle, result)
+                    }
+                    "getCurrentAddress" -> resolveCurrentAddress(result)
+                    "shareText" -> {
+                        val subject = call.argument<String>("subject") ?: "HTMLStore"
+                        val text = call.argument<String>("text") ?: ""
+                        result.success(sharePlainText(subject, text))
                     }
                     "shareFile" -> {
                         val path = call.argument<String>("path")
@@ -83,84 +94,6 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
-    }
-
-    private fun setupSensorsChannel(flutterEngine: FlutterEngine) {
-        EventChannel(flutterEngine.dartExecutor.binaryMessenger, SENSORS_CHANNEL)
-            .setStreamHandler(object : EventChannel.StreamHandler {
-                private var sensorManager: SensorManager? = null
-                private var listener: SensorEventListener? = null
-                private var gx = 0.0
-                private var gy = 0.0
-                private var gz = 0.0
-                private var ax = 0.0
-                private var ay = 0.0
-                private var az = 9.81
-
-                override fun onListen(arguments: Any?, events: EventChannel.EventSink?) {
-                    if (events == null) return
-                    val sm = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-                    sensorManager = sm
-                    val gyro = sm?.getDefaultSensor(Sensor.TYPE_GYROSCOPE)
-                    val accel = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
-                    if (sm == null || (gyro == null && accel == null)) {
-                        events.success(
-                            mapOf(
-                                "available" to false,
-                                "gx" to 0.0,
-                                "gy" to 0.0,
-                                "gz" to 0.0,
-                                "ax" to 0.0,
-                                "ay" to 0.0,
-                                "az" to 9.81,
-                                "magnitude" to 9.81,
-                            )
-                        )
-                        return
-                    }
-
-                    listener = object : SensorEventListener {
-                        override fun onSensorChanged(event: SensorEvent?) {
-                            if (event == null) return
-                            when (event.sensor.type) {
-                                Sensor.TYPE_GYROSCOPE -> {
-                                    gx = event.values[0].toDouble()
-                                    gy = event.values[1].toDouble()
-                                    gz = event.values[2].toDouble()
-                                }
-                                Sensor.TYPE_ACCELEROMETER -> {
-                                    ax = event.values[0].toDouble()
-                                    ay = event.values[1].toDouble()
-                                    az = event.values[2].toDouble()
-                                }
-                            }
-                            val magnitude = sqrt(ax * ax + ay * ay + az * az)
-                            events.success(
-                                mapOf(
-                                    "available" to true,
-                                    "gx" to gx,
-                                    "gy" to gy,
-                                    "gz" to gz,
-                                    "ax" to ax,
-                                    "ay" to ay,
-                                    "az" to az,
-                                    "magnitude" to magnitude,
-                                )
-                            )
-                        }
-
-                        override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
-                    }
-
-                    gyro?.let { sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
-                    accel?.let { sm.registerListener(listener, it, SensorManager.SENSOR_DELAY_UI) }
-                }
-
-                override fun onCancel(arguments: Any?) {
-                    listener?.let { sensorManager?.unregisterListener(it) }
-                    listener = null
-                }
-            })
     }
 
     @Suppress("UNCHECKED_CAST")
@@ -241,6 +174,11 @@ class MainActivity : FlutterActivity() {
                             dbHelper.markAllNotificationsRead()
                             result.success(true)
                         }
+                        "deleteNotification" -> {
+                            val id = call.argument<String>("id") ?: ""
+                            dbHelper.deleteNotification(id)
+                            result.success(true)
+                        }
                         else -> result.notImplemented()
                     }
                 } catch (e: Exception) {
@@ -250,22 +188,180 @@ class MainActivity : FlutterActivity() {
     }
 
     private fun collectHardwareSpecs(): Map<String, Any> {
-        val sm = getSystemService(Context.SENSOR_SERVICE) as? SensorManager
-        val hasGyro = sm?.getDefaultSensor(Sensor.TYPE_GYROSCOPE) != null
-        val hasAccel = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) != null
         val hasCamera = packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
+        val hasLocation = packageManager.hasSystemFeature(PackageManager.FEATURE_LOCATION_GPS) ||
+            packageManager.hasSystemFeature(PackageManager.FEATURE_LOCATION_NETWORK)
         val hasVibrator = getVibrator()?.hasVibrator() == true
         val canBiometric = canUseBiometrics()
 
         return mapOf(
-            "hasGyroscope" to hasGyro,
-            "hasAccelerometer" to hasAccel,
             "hasCamera" to hasCamera,
+            "hasLocation" to hasLocation,
             "hasVibrator" to hasVibrator,
             "canAuthenticateBiometrics" to canBiometric,
             "sdkInt" to Build.VERSION.SDK_INT,
             "deviceModel" to "${Build.MANUFACTURER} ${Build.MODEL}",
         )
+    }
+
+    private fun resolveCurrentAddress(result: MethodChannel.Result) {
+        val fineGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+        val coarseGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_COARSE_LOCATION
+        ) == PackageManager.PERMISSION_GRANTED
+
+        if (!fineGranted && !coarseGranted) {
+            pendingLocationResult = result
+            ActivityCompat.requestPermissions(
+                this,
+                arrayOf(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                    Manifest.permission.ACCESS_COARSE_LOCATION
+                ),
+                REQUEST_LOCATION_PERMISSION
+            )
+            return
+        }
+
+        fetchLocationAndReverseGeocode(result)
+    }
+
+    @Suppress("MissingPermission")
+    private fun fetchLocationAndReverseGeocode(result: MethodChannel.Result) {
+        val lm = getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+        if (lm == null) {
+            result.success(mapOf("ok" to false, "error" to "Servicio de ubicación no disponible."))
+            return
+        }
+
+        val providers = listOf(
+            LocationManager.GPS_PROVIDER,
+            LocationManager.NETWORK_PROVIDER,
+            LocationManager.PASSIVE_PROVIDER
+        )
+        var bestLocation: Location? = null
+        for (provider in providers) {
+            if (!lm.isProviderEnabled(provider)) continue
+            val candidate = try {
+                lm.getLastKnownLocation(provider)
+            } catch (_: Exception) {
+                null
+            }
+            if (candidate != null &&
+                (bestLocation == null || candidate.accuracy < bestLocation.accuracy)
+            ) {
+                bestLocation = candidate
+            }
+        }
+
+        if (bestLocation != null) {
+            geocodeLocation(bestLocation, result)
+            return
+        }
+
+        val activeProvider = when {
+            lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+            lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+            else -> null
+        }
+
+        if (activeProvider == null) {
+            result.success(mapOf("ok" to false, "error" to "Activa el GPS para obtener tu dirección."))
+            return
+        }
+
+        var completed = false
+        val handler = Handler(Looper.getMainLooper())
+        val listener = object : LocationListener {
+            override fun onLocationChanged(location: Location) {
+                if (completed) return
+                completed = true
+                lm.removeUpdates(this)
+                geocodeLocation(location, result)
+            }
+
+            @Deprecated("Deprecated in Java")
+            override fun onStatusChanged(provider: String?, status: Int, extras: Bundle?) {}
+            override fun onProviderEnabled(provider: String) {}
+            override fun onProviderDisabled(provider: String) {}
+        }
+
+        try {
+            lm.requestLocationUpdates(activeProvider, 0L, 0f, listener, Looper.getMainLooper())
+            handler.postDelayed({
+                if (!completed) {
+                    completed = true
+                    lm.removeUpdates(listener)
+                    result.success(
+                        mapOf("ok" to false, "error" to "No se pudo fijar la ubicación GPS a tiempo.")
+                    )
+                }
+            }, 6000L)
+        } catch (e: Exception) {
+            result.success(mapOf("ok" to false, "error" to (e.message ?: "Error obteniendo ubicación.")))
+        }
+    }
+
+    private fun geocodeLocation(location: Location, result: MethodChannel.Result) {
+        Thread {
+            val formatted = try {
+                val geocoder = Geocoder(this, Locale("es", "EC"))
+                @Suppress("DEPRECATION")
+                val list = geocoder.getFromLocation(location.latitude, location.longitude, 1)
+                val addr = list?.firstOrNull()
+                if (addr != null) {
+                    val parts = listOfNotNull(
+                        addr.thoroughfare ?: addr.featureName,
+                        addr.subLocality,
+                        addr.locality ?: addr.subAdminArea
+                    ).map { it.trim() }.filter { it.isNotEmpty() }.distinct()
+                    if (parts.isNotEmpty()) {
+                        parts.joinToString(", ")
+                    } else {
+                        "Lat ${"%.5f".format(location.latitude)}, Lon ${"%.5f".format(location.longitude)}"
+                    }
+                } else {
+                    "Lat ${"%.5f".format(location.latitude)}, Lon ${"%.5f".format(location.longitude)}"
+                }
+            } catch (_: Exception) {
+                "Lat ${"%.5f".format(location.latitude)}, Lon ${"%.5f".format(location.longitude)}"
+            }
+            runOnUiThread {
+                result.success(
+                    mapOf(
+                        "ok" to true,
+                        "address" to formatted,
+                        "latitude" to location.latitude,
+                        "longitude" to location.longitude,
+                    )
+                )
+            }
+        }.start()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == REQUEST_LOCATION_PERMISSION) {
+            val res = pendingLocationResult
+            pendingLocationResult = null
+            if (res == null) return
+            val granted = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
+            if (granted) {
+                fetchLocationAndReverseGeocode(res)
+            } else {
+                res.success(
+                    mapOf("ok" to false, "error" to "Permiso de ubicación denegado por el usuario.")
+                )
+            }
+        }
     }
 
     private fun getVibrator(): Vibrator? {
@@ -360,15 +456,12 @@ class MainActivity : FlutterActivity() {
                         result.success(false)
                     }
 
-                    override fun onAuthenticationFailed() {
-                        // Permite reintentar hasta que el usuario cancele o acierte
-                    }
+                    override fun onAuthenticationFailed() {}
                 }
             )
             return
         }
 
-        // Fallback API 24-27 con KeyguardManager
         val km = getSystemService(Context.KEYGUARD_SERVICE) as? KeyguardManager
         @Suppress("DEPRECATION")
         val intent = km?.createConfirmDeviceCredentialIntent(title, subtitle)
@@ -387,6 +480,20 @@ class MainActivity : FlutterActivity() {
         if (requestCode == REQUEST_KEYGUARD) {
             pendingKeyguardResult?.success(resultCode == Activity.RESULT_OK)
             pendingKeyguardResult = null
+        }
+    }
+
+    private fun sharePlainText(subject: String, text: String): Boolean {
+        return try {
+            val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "text/plain"
+                putExtra(Intent.EXTRA_SUBJECT, subject)
+                putExtra(Intent.EXTRA_TEXT, text)
+            }
+            startActivity(Intent.createChooser(intent, subject))
+            true
+        } catch (_: Exception) {
+            false
         }
     }
 

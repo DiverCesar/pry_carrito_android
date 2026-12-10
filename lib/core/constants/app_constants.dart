@@ -6,7 +6,6 @@ class AppConstants {
   static const String applicationId = 'com.htmlstore.pry_carrito_android';
   static const double ivaRate = 0.15;
 
-  /// En emulador Android apunta al host local; editable en Ajustes.
   static const String defaultApiBaseUrl = 'http://10.0.2.2:3000/api';
 
   static const List<String> orderStatuses = [
@@ -16,11 +15,24 @@ class AppConstants {
     'Entregado',
   ];
 
-  static const List<String> categories = [
+  static const List<String> categoryTabs = [
     'Todos',
-    'Consola',
-    'Accesorio',
+    'Consolas',
+    'Accesorios',
     'Pokémon',
-    'Celular',
+    'Celulares',
   ];
+
+  static String mapCategoryTabToModel(String tab) {
+    switch (tab) {
+      case 'Consolas':
+        return 'Consola';
+      case 'Accesorios':
+        return 'Accesorio';
+      case 'Celulares':
+        return 'Celular';
+      default:
+        return tab;
+    }
+  }
 }

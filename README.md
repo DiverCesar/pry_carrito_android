@@ -1,8 +1,8 @@
 # HTMLStore Android (`pry_carrito_android`)
 
-![HTMLStore · Gabo Edition](lib/assets/img/gabo_easter_egg.png)
+![HTMLStore](lib/assets/img/logo.png)
 
-> *De aquel primer proyecto web hecho a mano hace 3 semestres en `Pry_Carrito_Semi` (y aquel inolvidable easter egg de Gabo al pasar el mouse por el logo), pasando por la migración móvil `pry_carrito_movil`, hasta esta edición nativa Android en Flutter lista para escalar hacia Google Play.*
+> *De aquel primer proyecto web hecho a mano hace 3 semestres en `Pry_Carrito_Semi` (y aquel inolvidable easter egg de Gabo), pasando por la migración móvil `pry_carrito_movil`, hasta esta edición nativa Android en Flutter lista para producción y escalado hacia Google Play.*
 
 ---
 
@@ -12,11 +12,12 @@ Todo el código Dart reside estrictamente dentro de `lib/` siguiendo **Clean Arc
 
 ```text
 lib/
-├── assets/img/            # Logos, banners PNG, categorías, productos PNG y gabo_easter_egg.png
+├── assets/img/            # Logos, banners PNG, categorías, productos PNG y activos locales
 ├── core/
-│   ├── constants/         # Paleta original HTMLStore (#0E0A1D, #BC3A61, #2CACCE, #D09641) y constantes
+│   ├── constants/         # Constantes de negocio, IVA (15%), estados de pedido y categorías
 │   ├── errors/            # Excepciones tipadas (ValidationException, AuthException)
-│   ├── services/          # Bridges nativos (Hardware, SQLite), Notificaciones Locales y Generador PDF
+│   ├── services/          # Bridges nativos (GPS, Biometría, SQLite), FCM, Notificaciones y PDF
+│   ├── theme/             # Paleta dual HTMLStore (Claro + Dark Carbón Metálico) y tokens 4px
 │   └── utils/             # PasswordHasher (SHA-256 con salt aleatorio)
 ├── domain/
 │   ├── entities/          # AppUser, Product, ProductGalleryImage, Order, PushNotificationItem
@@ -24,60 +25,59 @@ lib/
 │   └── usecases/          # PlaceOrderUseCase, UpdateOrderStatusUseCase
 ├── data/
 │   ├── datasources/       # RestApiDatasource (cliente HTTP hacia backend_api)
-│   └── repositories/      # Implementaciones con SQLite + fallback automático sin conexión
+│   └── repositories/      # Implementaciones con SQLite + respaldo local sin conexión
 ├── presentation/
-│   ├── theme/             # AppTheme Cyber-Gaming (BeveledRectangleBorder, alto contraste)
-│   ├── viewmodels/        # AuthViewModel, CatalogViewModel, OrderViewModel (ChangeNotifier)
-│   ├── views/             # Splash, MainShell, Products, ProductDetail, Cart, Orders, Notifications, Auth/Perfil, Admin
-│   └── widgets/           # CyberHudFrame, ProductCard (menú contextual), BannerCarousel (parallax)
-└── routes/                # AppRoutes (rutas nombradas con validación estricta de arguments)
+│   ├── viewmodels/        # ThemeViewModel, AuthViewModel, StoreViewModel, CartViewModel, OrderViewModel, NotificationViewModel
+│   ├── views/             # Splash (brillo metálico), Shell, Store, ProductDetail, Cart, Orders, Notifications, Auth, Profile
+│   └── widgets/           # MetallicSheenOverlay, BannerCarousel, ProductCard, ProductFormSheet, NotificationBanner
+└── routes/                # AppRoutes (transición FadeTransition y validación de argumentos)
 ```
 
 ---
 
-## Mejoras Clave frente a `Pry_Carrito_Semi` y `pry_carrito_movil`
+## Funcionalidades Principales
 
-1. **Seguridad de Roles y Autenticación Real (Adiós comparación de texto):**
-   - Se eliminó la comparación insegura de texto (`admini@gmail.com`) heredada de `main.js`.
-   - Ahora los usuarios se almacenan en **SQLite (`HtmlStoreDbHelper`)** con **hash SHA-256 + salt criptográfico (`package:crypto`)** y campo `role` protegido (`customer` / `admin`), respaldado por reglas de seguridad en `firestore.rules`.
-   - Cuentas de prueba preconfiguradas:
+1. **Sistema Visual Dual (`ThemeMode.system` + Cambio en Vivo):**
+   - **Modo Claro:** Fondo `#FFFFFF` / `#F7F7F8`, bordes `#E6E6EA`, texto `#111114` y vino HTMLStore `#8E1C3A`.
+   - **Modo Oscuro (Carbón Metálico):** Fondo `#0A0A0C`, tarjetas `#141417`, superficies elevadas `#1C1C21`, hairline `#2A2A32` y vino legible `#B8294F`.
+   - Selector persistido en `Perfil -> Apariencia` (**Sistema**, **Claro**, **Oscuro**).
+2. **Autenticación, Roles Reales y Privacidad:**
+   - Almacenamiento en **SQLite (`HtmlStoreDbHelper`)** con **hash SHA-256 + salt criptográfico (`package:crypto`)** y campo `role` protegido (`customer` / `admin`), respaldado por reglas de seguridad en `firestore.rules`.
+   - Cuentas iniciales preconfiguradas para evaluación:
      - **Cliente:** `cliente@htmlstore.ec` / `Cliente#2026`
      - **Administrador:** `admin@htmlstore.ec` / `Admin#2026`
-2. **Integración Real de Hardware Android Nativo (`MainActivity.kt`):**
-   - **Cámara y Galería (`image_picker`):** Toma o sube foto de perfil al registrarte o desde tu Perfil, y captura fotos reales al crear/editar productos en el Panel Admin.
-   - **Giroscopio y Acelerómetro (`SensorManager` via `EventChannel`):** Parallax HUD en vivo en el carrusel principal + **Shake Deal** (agita el teléfono para desbloquear una oferta destacada).
-   - **Biometría / PIN del dispositivo (`BiometricPrompt`):** Confirmación biométrica opcional antes de pagar.
-   - **Motor Háptico (`VibrationEffect`):** Pulsos calibrados en favoritos, carrito, swipe y compra.
-   - **Notificaciones Push + Tray (`flutter_local_notifications`):** Alertas reales en la barra de estado de Android y buzón interno de notificaciones.
-   - **Generación y Compartición de Factura PDF (`PdfInvoiceService` + `FileProvider`):** Comprobante PDF real con desglose de Subtotal + IVA 15% + Total, compartible por WhatsApp/Gmail/Drive.
-3. **Menús Contextuales, Gestos y Responsividad:**
-   - **Gesto 1:** Doble toque en tarjeta para alternar favoritos (`CatalogViewModel`).
-   - **Gesto 2:** Deslizamiento horizontal `PageView` en la galería de detalle.
-   - **Gesto 3:** `Dismissible` en carrito para eliminar artículos deslizando.
-   - **Menús contextuales:** Menú `⋮` y presión prolongada (`onLongPress`) en tarjetas de producto y pedidos (`Ver ficha`, `Favorito`, `Copiar SKU`, `Abrir/Compartir PDF`).
-   - **Responsive:** `LayoutBuilder` + `NavigationRail` en tablets + `FittedBox` en botones para evitar desbordamientos en pantallas pequeñas.
-4. **Easter Egg de Gabo:**
-   - Toca 3 veces (o mantén presionado) el logo de **HTMLStore** en la barra superior para invocar a **Gabo** (`lib/assets/img/gabo_easter_egg.png`).
+3. **Integración Real de Hardware Android Nativo (`MainActivity.kt`):**
+   - **Cámara y Galería (`image_picker`):** Toma o selecciona foto de perfil y fotos al crear/editar productos desde `ProductFormSheet`.
+   - **GPS + Geocodificación (`LocationManager` + `Geocoder`):** Botón *"Usar mi ubicación actual"* en Registro, Edición de Perfil y Checkout a domicilio.
+   - **Biometría del sistema (`BiometricPrompt`):** Verificación opcional antes de confirmar compras, configurable desde Perfil.
+   - **Retroalimentación Háptica (`HapticFeedback`):** Respuesta táctil sutil en favoritos, menús contextuales y checkout.
+   - **Notificaciones Push + Centro de Avisos (`FcmService` + `NotificationService`):** Alertas en barra de estado de Android, banner flotante no invasivo en primer plano e historial local gestionable.
+   - **Factura PDF (`PdfInvoiceService` + `FileProvider`):** Comprobante con Subtotal, IVA 15% y Total visualizable o compartible desde el pedido.
+4. **Menús Contextuales, Gestos y Responsividad:**
+   - **Doble toque:** Alterna favoritos sobre cualquier tarjeta de producto.
+   - **Swipe horizontal / `Dismissible`:** Galería deslizable en detalle de producto y eliminación por gesto en carrito.
+   - **Menú contextual (`⋮` y pulsación prolongada):** Acciones rápidas en productos (cliente y admin), pedidos (PDF y cambio de estado para admin) y notificaciones.
+   - **Diseño adaptativo:** `NavigationBar` en teléfonos y `NavigationRail` en pantallas amplias (`>= 760 dp`).
 
 ---
 
 ## Backend API REST + Push (`backend_api/`)
 
-Incluye servidor Node.js sin dependencias externas en `backend_api/server.js`:
+Servidor Node.js sin dependencias externas en `backend_api/server.js`:
 
 ```bash
 cd backend_api
 node server.js
 ```
 
-Endpoints disponibles:
+Endpoints principales:
 - `GET /api/health`
 - `POST /api/auth/register` y `POST /api/auth/login`
 - `GET /api/products`, `POST /api/products`
-- `GET /api/orders`, `POST /api/orders` (inicia en `Registrado` y despacha Push)
-- `PATCH /api/orders/:id/status` (`Registrado` -> `En preparación` -> `Listo` -> `Entregado` + Push)
+- `GET /api/orders`, `POST /api/orders` (inicia en `Registrado` y despacha notificación)
+- `PATCH /api/orders/:id/status` (`Registrado` -> `En preparación` -> `Listo` -> `Entregado`)
 - `GET /api/notifications`, `POST /api/notifications/send`
-- `POST /api/devices/register-token`
+- `POST /api/devices/token` y `POST /api/devices/register-token`
 
 ---
 

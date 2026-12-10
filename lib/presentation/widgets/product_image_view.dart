@@ -17,7 +17,10 @@ class ProductImageView extends StatelessWidget {
       return Image.asset(
         assetPath,
         fit: fit,
-        errorBuilder: (_, _, _) => const Icon(Icons.videogame_asset_outlined, size: 48),
+        errorBuilder: (_, _, _) => const Icon(
+          Icons.videogame_asset_rounded,
+          size: 48,
+        ),
       );
     }
 

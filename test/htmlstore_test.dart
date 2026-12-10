@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pry_carrito_android/core/constants/app_constants.dart';
 import 'package:pry_carrito_android/core/errors/app_exception.dart';
-import 'package:pry_carrito_android/core/services/hardware_bridge_service.dart';
+import 'package:pry_carrito_android/core/theme/app_theme.dart';
 import 'package:pry_carrito_android/core/utils/password_hasher.dart';
 import 'package:pry_carrito_android/domain/entities/app_user.dart';
 import 'package:pry_carrito_android/domain/entities/order.dart';
@@ -13,7 +14,10 @@ import 'package:pry_carrito_android/domain/repositories/catalog_repository.dart'
 import 'package:pry_carrito_android/domain/repositories/order_repository.dart';
 import 'package:pry_carrito_android/domain/usecases/place_order_usecase.dart';
 import 'package:pry_carrito_android/domain/usecases/update_order_status_usecase.dart';
-import 'package:pry_carrito_android/presentation/viewmodels/catalog_viewmodel.dart';
+import 'package:pry_carrito_android/presentation/viewmodels/cart_viewmodel.dart';
+import 'package:pry_carrito_android/presentation/viewmodels/store_viewmodel.dart';
+import 'package:pry_carrito_android/presentation/viewmodels/theme_viewmodel.dart';
+import 'package:pry_carrito_android/presentation/views/product_detail/product_detail_view.dart';
 import 'package:pry_carrito_android/presentation/widgets/product_card.dart';
 import 'package:pry_carrito_android/routes/app_routes.dart';
 
@@ -26,7 +30,8 @@ class _FakeCatalogRepo implements CatalogRepository {
   Future<void> clearCart() async => cart.clear();
 
   @override
-  Future<void> deleteProduct(int id) async => store.removeWhere((p) => p.id == id);
+  Future<void> deleteProduct(int id) async =>
+      store.removeWhere((p) => p.id == id);
 
   @override
   Future<Map<int, int>> getCartQuantities() async => Map<int, int>.from(cart);
@@ -78,15 +83,20 @@ class _FakeOrderRepo implements OrderRepository {
         id: 'n_${orders.length}',
         userId: order.userId,
         title: 'Pedido ${order.id} confirmado',
-        body: 'Registrado',
+        body: 'Recibimos tu orden.',
         orderId: order.id,
         orderStatus: order.status,
-        source: 'Test',
+        source: 'HTMLStore',
         isRead: false,
         receivedAt: DateTime.now(),
       ),
     );
     return order;
+  }
+
+  @override
+  Future<void> deleteNotification(String id) async {
+    notifs.removeWhere((n) => n.id == id);
   }
 
   @override
@@ -104,7 +114,7 @@ class _FakeOrderRepo implements OrderRepository {
       body: body,
       orderId: orderId,
       orderStatus: orderStatus,
-      source: 'Test',
+      source: 'HTMLStore',
       isRead: false,
       receivedAt: DateTime.now(),
     );
@@ -136,11 +146,6 @@ class _FakeOrderRepo implements OrderRepository {
   }
 }
 
-class _NoopHardwareService extends HardwareBridgeService {
-  @override
-  Future<void> vibrate(String type) async {}
-}
-
 void main() {
   test('PasswordHasher genera salt y verifica hashes SHA-256 correctamente', () {
     final salt = PasswordHasher.generateSalt();
@@ -150,24 +155,32 @@ void main() {
     expect(PasswordHasher.verifyPassword('Incorrecta', salt, hash), isFalse);
   });
 
-  test('CatalogViewModel controla stock máximo y calcula IVA 15%', () async {
+  test('StoreViewModel y CartViewModel controlan stock máximo y calculan IVA 15%', () async {
     final repo = _FakeCatalogRepo();
-    final vm = CatalogViewModel(
-      catalogRepository: repo,
-      hardwareService: _NoopHardwareService(),
+    final storeVm = StoreViewModel(catalogRepository: repo);
+    final cartVm = CartViewModel(catalogRepository: repo);
+
+    await Future.wait([storeVm.loadStore(), cartVm.loadCart()]);
+
+    final item = storeVm.products.firstWhere((p) => p.id == 10); // stock 3, 65.10
+    expect(await cartVm.addProduct(item), isTrue);
+    expect(await cartVm.addProduct(item), isTrue);
+    expect(await cartVm.addProduct(item), isTrue);
+    expect(await cartVm.addProduct(item), isFalse); // excede stock 3
+
+    expect(cartVm.itemCount, 3);
+    expect(cartVm.subtotalFor(storeVm.products), closeTo(195.3, 0.01));
+    expect(
+      cartVm.ivaFor(storeVm.products),
+      closeTo(195.3 * AppConstants.ivaRate, 0.01),
     );
-    await vm.loadCatalog();
+    expect(cartVm.totalFor(storeVm.products), closeTo(195.3 * 1.15, 0.01));
 
-    final item = vm.products.firstWhere((p) => p.id == 10); // stock 3, price 65.10
-    expect(await vm.addToCart(item), isTrue);
-    expect(await vm.addToCart(item), isTrue);
-    expect(await vm.addToCart(item), isTrue);
-    expect(await vm.addToCart(item), isFalse); // excede stock 3
-
-    expect(vm.cartItemCount, 3);
-    expect(vm.cartSubtotal, closeTo(195.3, 0.01));
-    expect(vm.cartIva, closeTo(195.3 * AppConstants.ivaRate, 0.01));
-    expect(vm.cartTotal, closeTo(195.3 * 1.15, 0.01));
+    storeVm.selectCategoryTab('Consolas');
+    expect(
+      storeVm.filteredProducts.every((p) => p.category == 'Consola'),
+      isTrue,
+    );
   });
 
   test('PlaceOrderUseCase y UpdateOrderStatusUseCase validan rol admin y flujo de pedido', () async {
@@ -194,7 +207,7 @@ void main() {
       user: customer,
       products: catalogRepo.store,
       cartQuantities: {1: 2},
-      ivaRate: 0.15,
+      ivaRate: AppConstants.ivaRate,
       deliveryMode: 'Retiro en tienda',
     );
 
@@ -204,7 +217,6 @@ void main() {
     expect(order.total, closeTo(1092.5, 0.01));
     expect(catalogRepo.store.firstWhere((p) => p.id == 1).stock, 8);
 
-    // Un cliente normal NO puede cambiar el estado del pedido
     expect(
       () => updateStatus.execute(
         actor: customer,
@@ -214,7 +226,6 @@ void main() {
       throwsA(isA<AuthException>()),
     );
 
-    // Un admin sí puede avanzar el estado
     final updated = await updateStatus.execute(
       actor: admin,
       order: order,
@@ -223,28 +234,51 @@ void main() {
     expect(updated.status, 'Listo');
   });
 
-  test('AppRoutes valida argumentos obligatorios en /detail', () {
+  test('ThemeViewModel persiste y restaura ThemeMode', () async {
+    SharedPreferences.setMockInitialValues({});
+    final vm1 = ThemeViewModel();
+    await vm1.loadThemeMode();
+    expect(vm1.themeMode, ThemeMode.system);
+
+    await vm1.setThemeMode(ThemeMode.dark);
+    expect(vm1.themeMode, ThemeMode.dark);
+
+    final vm2 = ThemeViewModel();
+    await vm2.loadThemeMode();
+    expect(vm2.themeMode, ThemeMode.dark);
+  });
+
+  test('AppRoutes valida argumentos obligatorios en /product-detail', () {
     expect(
-      () => AppRoutes.onGenerateRoute(const RouteSettings(name: '/detail')),
+      () => AppRoutes.onGenerateRoute(
+        const RouteSettings(name: ProductDetailView.routeName),
+      ),
       throwsArgumentError,
     );
   });
 
-  testWidgets('ProductCard responde al doble toque alternando favoritos', (tester) async {
+  testWidgets('ProductCard alterna favoritos al doble toque y abre menú contextual', (tester) async {
     var fav = false;
+    var shared = false;
+    var edited = false;
+
     await tester.pumpWidget(
       MaterialApp(
+        theme: AppTheme.light(),
         home: Scaffold(
           body: SizedBox(
-            width: 200,
-            height: 300,
+            width: 220,
+            height: 380,
             child: StatefulBuilder(
               builder: (context, setState) => ProductCard(
                 product: Product.initialCatalog.first,
                 isFavorite: fav,
+                isAdmin: true,
                 onTapDetail: () {},
                 onToggleFavorite: () => setState(() => fav = !fav),
                 onAddToCart: () {},
+                onShare: () => shared = true,
+                onAdminEdit: () => edited = true,
               ),
             ),
           ),
@@ -252,11 +286,19 @@ void main() {
       ),
     );
 
-    expect(find.byIcon(Icons.favorite_border), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_border_rounded), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('product-card-1')));
     await tester.pump(const Duration(milliseconds: 40));
     await tester.tap(find.byKey(const ValueKey('product-card-1')));
     await tester.pumpAndSettle();
-    expect(find.byIcon(Icons.favorite), findsOneWidget);
+    expect(find.byIcon(Icons.favorite_rounded), findsOneWidget);
+
+    await tester.tap(find.byIcon(Icons.more_vert_rounded));
+    await tester.pumpAndSettle();
+    expect(find.text('Editar producto'), findsOneWidget);
+    await tester.tap(find.text('Compartir producto'));
+    await tester.pumpAndSettle();
+    expect(shared, isTrue);
+    expect(edited, isFalse);
   });
 }
