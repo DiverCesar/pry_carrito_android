@@ -1,0 +1,60 @@
+Product image sources and licenses
+
+Nintendo Switch OLED - The Legend of Zelda: Tears of the Kingdom
+- HOF02394, HOF02459, HOF02474: PantheraLeo1359531, CC BY 4.0
+- Source: https://commons.wikimedia.org/wiki/Category:Nintendo_Switch_-_OLED-model_(The_Legend_of_Zelda:_Tears_of_the_Kingdom)
+- License: https://creativecommons.org/licenses/by/4.0/
+
+Nintendo Switch reference photos
+- Nintendo-Switch-wJoyCons-BlRd-Standing-FL: Evan-Amos, modified by Gunnar.offel, public domain
+- Nintendo Switch Handheld Mode Neon Blue and Neon Red: Marttiii, modified by One-Winged_Devil, public domain
+- Nintendo Switch OLED Model: Rikado07, CC BY-SA 4.0
+- Sources: https://commons.wikimedia.org/wiki/File:Nintendo-Switch-wJoyCons-BlRd-Standing-FL.png
+  https://commons.wikimedia.org/wiki/File:Nintendo_Switch_Handheld_Mode_Neon_Blue_and_Neon_Red.png
+  https://commons.wikimedia.org/wiki/File:Nintendo_Switch_OLED_Model.jpg
+- License: https://creativecommons.org/licenses/by-sa/4.0/
+
+ASUS ROG Ally
+- Asus ROG Ally: TheHDGamer2008, CC BY-SA 4.0
+- ASUS ROG-Handheld-Leistungsanalyse 19 and 20: Geekerwan, CC BY 3.0
+- Source: https://commons.wikimedia.org/wiki/File:Asus_ROG_Ally.jpg
+- Sources: https://commons.wikimedia.org/wiki/File:ASUS_ROG-Handheld-Leistungsanalyse_(%E6%9E%81%E5%AE%A2%E6%B9%BEGeekerwan)_19.png
+  https://commons.wikimedia.org/wiki/File:ASUS_ROG-Handheld-Leistungsanalyse_(%E6%9E%81%E5%AE%A2%E6%B9%BEGeekerwan)_20.png
+- Licenses: https://creativecommons.org/licenses/by-sa/4.0/
+  https://creativecommons.org/licenses/by/3.0/
+
+Steam Deck
+- Steam Deck OLED framsida hemskärm: SparklesTrainNerd, CC BY-SA 4.0
+- Steam Deck (front): Liam Dawe / GamingOnLinux, CC BY-SA 4.0
+- Comparison of Nintendo Switch, Nintendo Switch OLED, and Steam Deck: Liam Dawe / GamingOnLinux, CC BY-SA 4.0
+- Sources: https://commons.wikimedia.org/wiki/File:Steam_Deck_OLED_framsida_hemsk%C3%A4rm.jpg
+  https://commons.wikimedia.org/wiki/File:Steam_Deck_(front).jpg
+  https://commons.wikimedia.org/wiki/File:Comparison_of_Nintendo_Switch,_Nintendo_Switch_OLED,_and_Steam_Deck.jpg
+- License: https://creativecommons.org/licenses/by-sa/4.0/
+
+PlayStation DualSense controllers
+- Playstation DualSense Controller: Alex Cochrane, CC BY-SA 4.0
+- DualSense Controller Chroma Pearl: Sonson2, CC BY-SA 4.0
+- Playstation Dualsense controller: Sergey Galyonkin, CC BY-SA 2.0
+- Sources: https://commons.wikimedia.org/wiki/File:Playstation_DualSense_Controller.png
+  https://commons.wikimedia.org/wiki/File:DualSense_Controller_Chroma_Pearl.jpg
+  https://commons.wikimedia.org/wiki/File:Playstation_Dualsense_controller.jpg
+- Licenses: https://creativecommons.org/licenses/by-sa/4.0/
+  https://creativecommons.org/licenses/by-sa/2.0/
+
+Xbox controller reference photos
+- Xbox One Controller, Green-Orange: Luzankia, CC BY-SA 4.0
+- Xbox-360-Wireless-Controller-White: Evan-Amos, public domain
+- Xbox 360 wired controller 1: Asim18, CC BY 3.0
+- Sources: https://commons.wikimedia.org/wiki/File:Xbox_One_Controller,_Green-Orange.jpg
+  https://commons.wikimedia.org/wiki/File:Xbox-360-Wireless-Controller-White.jpg
+  https://commons.wikimedia.org/wiki/File:Xbox_360_wired_controller_1.jpg
+- Licenses: https://creativecommons.org/licenses/by-sa/4.0/
+  https://creativecommons.org/licenses/by/3.0/
+
+Images were resized and converted to JPEG for the app. Product photos shown from
+seller URLs remain remote and may be subject to their own terms and availability.
+Changes made to CC BY-SA images are shared under the same respective CC BY-SA
+license. The first Zelda edition image gallery is bundled locally; other original
+seller images are shown when available, with these local product/category photos
+used as offline and loading-error fallbacks.

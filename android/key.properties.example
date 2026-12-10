@@ -1,0 +1,5 @@
+# Copia este archivo como android/key.properties para firmar builds de Google Play (.aab / .apk)
+storePassword=CAMBIA_ESTA_CLAVE
+keyPassword=CAMBIA_ESTA_CLAVE
+keyAlias=htmlstore_release
+storeFile=../keystore/htmlstore-release.jks

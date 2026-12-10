@@ -1,0 +1,3 @@
+-keep class com.htmlstore.pry_carrito_android.** { *; }
+-keep class com.dexterous.flutterlocalnotifications.** { *; }
+-dontwarn java.lang.invoke.*

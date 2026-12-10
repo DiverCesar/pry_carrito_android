@@ -1,0 +1,36 @@
+name: pry_carrito_android
+description: "HTMLStore - Plataforma e-commerce Android nativa en Flutter con Clean Architecture, MVVM, Hardware Nativo, SQLite, API REST y notificaciones Push."
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: ^3.13.7
+
+dependencies:
+  flutter:
+    sdk: flutter
+  cupertino_icons: ^1.0.9
+  provider: ^6.1.5+1
+  http: ^1.6.0
+  image_picker: ^1.2.4
+  shared_preferences: ^2.5.6
+  flutter_local_notifications: ^19.5.0
+  crypto: ^3.0.7
+  path_provider: ^2.1.6
+  intl: ^0.20.3
+  uuid: ^4.5.3
+  path: ^1.9.1
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+  assets:
+    - lib/assets/img/logo.png
+    - lib/assets/img/gabo_easter_egg.png
+    - lib/assets/img/banners/
+    - lib/assets/img/categories/
+    - lib/assets/img/products/

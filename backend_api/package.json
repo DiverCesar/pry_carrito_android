@@ -1,0 +1,10 @@
+{
+  "name": "htmlstore-backend-api",
+  "version": "1.0.0",
+  "description": "API REST para HTMLStore (Pedidos, Catalogo, Auth y Notificaciones Push FCM)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "license": "MIT"
+}
