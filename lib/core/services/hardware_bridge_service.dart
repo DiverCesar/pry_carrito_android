@@ -27,6 +27,13 @@ class HardwareSpecs {
       );
 }
 
+class NativeActionResult {
+  const NativeActionResult({required this.ok, this.errorMessage});
+
+  final bool ok;
+  final String? errorMessage;
+}
+
 class HardwareBridgeService {
   static const _channel = MethodChannel('com.htmlstore.pry_carrito/hardware');
 
@@ -67,31 +74,62 @@ class HardwareBridgeService {
     }
   }
 
-  Future<bool> shareFile({
+  Future<NativeActionResult> shareFile({
     required String path,
     required String subject,
     String text = '',
     String mimeType = 'application/pdf',
   }) async {
     try {
-      final ok = await _channel.invokeMethod<bool>('shareFile', {
+      final raw = await _channel.invokeMapMethod<String, dynamic>('shareFile', {
         'path': path,
         'mimeType': mimeType,
         'subject': subject,
         'text': text,
       });
-      return ok == true;
-    } catch (_) {
-      return false;
+      if (raw == null) {
+        return const NativeActionResult(
+          ok: false,
+          errorMessage: 'No se recibió respuesta del sistema al compartir.',
+        );
+      }
+      return NativeActionResult(
+        ok: raw['ok'] == true,
+        errorMessage: raw['error'] as String?,
+      );
+    } on PlatformException catch (e) {
+      return NativeActionResult(
+        ok: false,
+        errorMessage: e.message ?? 'Error del sistema al compartir el archivo.',
+      );
+    } catch (e) {
+      return NativeActionResult(ok: false, errorMessage: e.toString());
     }
   }
 
-  Future<bool> openPdfFile(String path) async {
+  Future<NativeActionResult> openPdfFile(String path) async {
     try {
-      final ok = await _channel.invokeMethod<bool>('openPdfFile', {'path': path});
-      return ok == true;
-    } catch (_) {
-      return false;
+      final raw = await _channel.invokeMapMethod<String, dynamic>(
+        'openPdfFile',
+        {'path': path},
+      );
+      if (raw == null) {
+        return const NativeActionResult(
+          ok: false,
+          errorMessage: 'No se recibió respuesta del sistema al abrir PDF.',
+        );
+      }
+      return NativeActionResult(
+        ok: raw['ok'] == true,
+        errorMessage: raw['error'] as String?,
+      );
+    } on PlatformException catch (e) {
+      return NativeActionResult(
+        ok: false,
+        errorMessage: e.message ?? 'No se encontró una aplicación para abrir PDF.',
+      );
+    } catch (e) {
+      return NativeActionResult(ok: false, errorMessage: e.toString());
     }
   }
 }

@@ -4,8 +4,11 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:pry_carrito_android/core/constants/app_constants.dart';
 import 'package:pry_carrito_android/core/errors/app_exception.dart';
+import 'package:pry_carrito_android/core/services/hardware_bridge_service.dart';
+import 'package:pry_carrito_android/core/services/pdf_invoice_service.dart';
 import 'package:pry_carrito_android/core/theme/app_theme.dart';
 import 'package:pry_carrito_android/core/utils/password_hasher.dart';
+import 'package:pry_carrito_android/data/datasources/rest_api_datasource.dart';
 import 'package:pry_carrito_android/domain/entities/app_user.dart';
 import 'package:pry_carrito_android/domain/entities/order.dart';
 import 'package:pry_carrito_android/domain/entities/product.dart';
@@ -15,11 +18,24 @@ import 'package:pry_carrito_android/domain/repositories/order_repository.dart';
 import 'package:pry_carrito_android/domain/usecases/place_order_usecase.dart';
 import 'package:pry_carrito_android/domain/usecases/update_order_status_usecase.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/cart_viewmodel.dart';
+import 'package:pry_carrito_android/presentation/viewmodels/order_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/store_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/viewmodels/theme_viewmodel.dart';
 import 'package:pry_carrito_android/presentation/views/product_detail/product_detail_view.dart';
 import 'package:pry_carrito_android/presentation/widgets/product_card.dart';
 import 'package:pry_carrito_android/routes/app_routes.dart';
+
+class _FakeRestApi extends RestApiDatasource {
+  _FakeRestApi({required this.internetAvailable});
+
+  bool internetAvailable;
+
+  @override
+  Future<bool> hasInternetAccess() async => internetAvailable;
+
+  @override
+  Future<Map<String, dynamic>?> checkHealth() async => null;
+}
 
 class _FakeCatalogRepo implements CatalogRepository {
   List<Product> store = List<Product>.from(Product.initialCatalog);
@@ -300,5 +316,35 @@ void main() {
     await tester.pumpAndSettle();
     expect(shared, isTrue);
     expect(edited, isFalse);
+  });
+
+  test('OrderViewModel verifica internet real sin depender de 10.0.2.2', () async {
+    final catalogRepo = _FakeCatalogRepo();
+    final orderRepo = _FakeOrderRepo();
+    final restApi = _FakeRestApi(internetAvailable: true);
+    final vm = OrderViewModel(
+      orderRepository: orderRepo,
+      placeOrderUseCase: PlaceOrderUseCase(
+        orderRepository: orderRepo,
+        catalogRepository: catalogRepo,
+      ),
+      updateOrderStatusUseCase: UpdateOrderStatusUseCase(
+        orderRepository: orderRepo,
+      ),
+      restApi: restApi,
+      hardwareService: HardwareBridgeService(),
+      pdfInvoiceService: PdfInvoiceService(),
+    );
+
+    expect(await vm.checkConnectivity(), isTrue);
+    expect(vm.isConnected, isTrue);
+
+    restApi.internetAvailable = false;
+    expect(await vm.checkConnectivity(), isFalse);
+    expect(vm.isConnected, isFalse);
+
+    const fail = NativeActionResult(ok: false, errorMessage: 'Error PDF');
+    expect(fail.ok, isFalse);
+    expect(fail.errorMessage, 'Error PDF');
   });
 }

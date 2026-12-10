@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 
 import '../../../core/services/fcm_service.dart';
@@ -8,6 +9,7 @@ import '../../../core/theme/htmlstore_colors.dart';
 import '../../../domain/entities/push_notification_item.dart';
 import '../../viewmodels/notification_viewmodel.dart';
 import '../../viewmodels/order_viewmodel.dart';
+import '../../viewmodels/store_viewmodel.dart';
 import '../../widgets/notification_banner.dart';
 import '../notifications/notifications_view.dart';
 import '../orders/orders_view.dart';
@@ -29,6 +31,7 @@ class _MainShellViewState extends State<MainShellView> {
   PushNotificationItem? _activeBanner;
   StreamSubscription<PushNotificationItem>? _fcmSub;
   Timer? _bannerTimer;
+  DateTime? _lastBackPressAt;
 
   @override
   void initState() {
@@ -60,6 +63,42 @@ class _MainShellViewState extends State<MainShellView> {
       _highlightedOrderId = orderId;
       _selectedIndex = 1;
     });
+  }
+
+  void _handleBackNavigation(bool didPop) {
+    if (didPop) return;
+    if (_selectedIndex != 0) {
+      HapticFeedback.selectionClick();
+      setState(() {
+        _selectedIndex = 0;
+        _lastBackPressAt = null;
+      });
+      unawaited(
+        Future.wait([
+          context.read<StoreViewModel>().loadStore(),
+          context.read<OrderViewModel>().checkConnectivity(),
+        ]),
+      );
+      return;
+    }
+
+    final now = DateTime.now();
+    final last = _lastBackPressAt;
+    if (last != null && now.difference(last) < const Duration(seconds: 2)) {
+      SystemNavigator.pop();
+      return;
+    }
+
+    _lastBackPressAt = now;
+    unawaited(context.read<StoreViewModel>().loadStore());
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        const SnackBar(
+          duration: Duration(seconds: 2),
+          content: Text('Presiona atrás de nuevo para salir'),
+        ),
+      );
   }
 
   @override
@@ -109,26 +148,73 @@ class _MainShellViewState extends State<MainShellView> {
       ],
     );
 
-    if (isWide) {
-      return Scaffold(
-        body: Row(
-          children: [
-            NavigationRail(
+    final scaffold = isWide
+        ? Scaffold(
+            body: Row(
+              children: [
+                NavigationRail(
+                  selectedIndex: _selectedIndex,
+                  onDestinationSelected: (i) => setState(() {
+                    _selectedIndex = i;
+                    _lastBackPressAt = null;
+                  }),
+                  labelType: NavigationRailLabelType.all,
+                  destinations: [
+                    const NavigationRailDestination(
+                      icon: Icon(Icons.storefront_outlined),
+                      selectedIcon: Icon(Icons.storefront_rounded),
+                      label: Text('Tienda'),
+                    ),
+                    const NavigationRailDestination(
+                      icon: Icon(Icons.receipt_long_outlined),
+                      selectedIcon: Icon(Icons.receipt_long_rounded),
+                      label: Text('Pedidos'),
+                    ),
+                    NavigationRailDestination(
+                      icon: Badge.count(
+                        count: unread,
+                        isLabelVisible: unread > 0,
+                        child: const Icon(Icons.notifications_outlined),
+                      ),
+                      selectedIcon: Badge.count(
+                        count: unread,
+                        isLabelVisible: unread > 0,
+                        child: const Icon(Icons.notifications_rounded),
+                      ),
+                      label: const Text('Avisos'),
+                    ),
+                    const NavigationRailDestination(
+                      icon: Icon(Icons.person_outline_rounded),
+                      selectedIcon: Icon(Icons.person_rounded),
+                      label: Text('Perfil'),
+                    ),
+                  ],
+                ),
+                VerticalDivider(width: 1, color: colors.hairline),
+                Expanded(child: content),
+              ],
+            ),
+          )
+        : Scaffold(
+            body: content,
+            bottomNavigationBar: NavigationBar(
               selectedIndex: _selectedIndex,
-              onDestinationSelected: (i) => setState(() => _selectedIndex = i),
-              labelType: NavigationRailLabelType.all,
+              onDestinationSelected: (i) => setState(() {
+                _selectedIndex = i;
+                _lastBackPressAt = null;
+              }),
               destinations: [
-                const NavigationRailDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.storefront_outlined),
                   selectedIcon: Icon(Icons.storefront_rounded),
-                  label: Text('Tienda'),
+                  label: 'Tienda',
                 ),
-                const NavigationRailDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.receipt_long_outlined),
                   selectedIcon: Icon(Icons.receipt_long_rounded),
-                  label: Text('Pedidos'),
+                  label: 'Pedidos',
                 ),
-                NavigationRailDestination(
+                NavigationDestination(
                   icon: Badge.count(
                     count: unread,
                     isLabelVisible: unread > 0,
@@ -139,58 +225,21 @@ class _MainShellViewState extends State<MainShellView> {
                     isLabelVisible: unread > 0,
                     child: const Icon(Icons.notifications_rounded),
                   ),
-                  label: const Text('Avisos'),
+                  label: 'Avisos',
                 ),
-                const NavigationRailDestination(
+                const NavigationDestination(
                   icon: Icon(Icons.person_outline_rounded),
                   selectedIcon: Icon(Icons.person_rounded),
-                  label: Text('Perfil'),
+                  label: 'Perfil',
                 ),
               ],
             ),
-            VerticalDivider(width: 1, color: colors.hairline),
-            Expanded(child: content),
-          ],
-        ),
-      );
-    }
+          );
 
-    return Scaffold(
-      body: content,
-      bottomNavigationBar: NavigationBar(
-        selectedIndex: _selectedIndex,
-        onDestinationSelected: (i) => setState(() => _selectedIndex = i),
-        destinations: [
-          const NavigationDestination(
-            icon: Icon(Icons.storefront_outlined),
-            selectedIcon: Icon(Icons.storefront_rounded),
-            label: 'Tienda',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long_rounded),
-            label: 'Pedidos',
-          ),
-          NavigationDestination(
-            icon: Badge.count(
-              count: unread,
-              isLabelVisible: unread > 0,
-              child: const Icon(Icons.notifications_outlined),
-            ),
-            selectedIcon: Badge.count(
-              count: unread,
-              isLabelVisible: unread > 0,
-              child: const Icon(Icons.notifications_rounded),
-            ),
-            label: 'Avisos',
-          ),
-          const NavigationDestination(
-            icon: Icon(Icons.person_outline_rounded),
-            selectedIcon: Icon(Icons.person_rounded),
-            label: 'Perfil',
-          ),
-        ],
-      ),
+    return PopScope<Object?>(
+      canPop: false,
+      onPopInvokedWithResult: (didPop, _) => _handleBackNavigation(didPop),
+      child: scaffold,
     );
   }
 }

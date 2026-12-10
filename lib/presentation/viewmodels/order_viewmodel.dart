@@ -58,8 +58,7 @@ class OrderViewModel extends ChangeNotifier {
   }
 
   Future<bool> checkConnectivity() async {
-    final health = await _restApi.checkHealth();
-    _isConnected = health != null;
+    _isConnected = await _restApi.hasInternetAccess();
     notifyListeners();
     return _isConnected;
   }
@@ -123,23 +122,37 @@ class OrderViewModel extends ChangeNotifier {
     return _pdfInvoiceService.generateOrderInvoice(order: order, user: user);
   }
 
-  Future<bool> shareInvoice({
+  Future<NativeActionResult> shareInvoice({
     required Order order,
     required AppUser user,
   }) async {
-    final file = await generateInvoiceFile(order: order, user: user);
-    return _hardwareService.shareFile(
-      path: file.path,
-      subject: 'Factura HTMLStore ${order.id}',
-      text: 'Comprobante de compra ${order.id} - \$${order.total.toStringAsFixed(2)}',
-    );
+    try {
+      final file = await generateInvoiceFile(order: order, user: user);
+      return await _hardwareService.shareFile(
+        path: file.path,
+        subject: 'Factura HTMLStore ${order.id}',
+        text: 'Comprobante de compra ${order.id} - \$${order.total.toStringAsFixed(2)}',
+      );
+    } catch (e) {
+      return NativeActionResult(
+        ok: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
   }
 
-  Future<bool> openInvoice({
+  Future<NativeActionResult> openInvoice({
     required Order order,
     required AppUser user,
   }) async {
-    final file = await generateInvoiceFile(order: order, user: user);
-    return _hardwareService.openPdfFile(file.path);
+    try {
+      final file = await generateInvoiceFile(order: order, user: user);
+      return await _hardwareService.openPdfFile(file.path);
+    } catch (e) {
+      return NativeActionResult(
+        ok: false,
+        errorMessage: e.toString().replaceFirst('Exception: ', ''),
+      );
+    }
   }
 }

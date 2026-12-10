@@ -14,7 +14,7 @@ class PdfInvoiceService {
     required Order order,
     required AppUser user,
   }) async {
-    final dir = await getApplicationDocumentsDirectory();
+    final dir = await getTemporaryDirectory();
     final fileName = 'Factura_${order.id.replaceAll(RegExp(r"[^A-Za-z0-9_-]"), "_")}.pdf';
     final file = File(p.join(dir.path, fileName));
 
@@ -55,6 +55,9 @@ class PdfInvoiceService {
 
     final pdfBytes = _buildMinimalPdf(lines);
     await file.writeAsBytes(pdfBytes, flush: true);
+    if (!await file.exists() || await file.length() <= 0) {
+      throw Exception('No se pudo generar el comprobante PDF.');
+    }
     return file;
   }
 

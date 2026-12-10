@@ -166,7 +166,16 @@ class _CartViewState extends State<CartView> {
             TextButton.icon(
               onPressed: () async {
                 Navigator.of(dialogContext).pop();
-                await orderVm.shareInvoice(order: order, user: user);
+                final res = await orderVm.shareInvoice(order: order, user: user);
+                if (!res.ok && context.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text(
+                        res.errorMessage ?? 'No se pudo compartir el PDF.',
+                      ),
+                    ),
+                  );
+                }
               },
               icon: const Icon(Icons.picture_as_pdf_outlined),
               label: const Text('Compartir PDF'),

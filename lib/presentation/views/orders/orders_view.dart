@@ -37,16 +37,28 @@ class OrdersView extends StatelessWidget {
 
     switch (action) {
       case _OrderMenuAction.openPdf:
-        final ok = await orderVm.openInvoice(order: order, user: actor);
-        if (!ok && context.mounted) {
+        final res = await orderVm.openInvoice(order: order, user: actor);
+        if (!res.ok && context.mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text('No se encontró una aplicación para abrir PDF.'),
+            SnackBar(
+              content: Text(
+                res.errorMessage ??
+                    'No se encontró una aplicación para abrir PDF.',
+              ),
             ),
           );
         }
       case _OrderMenuAction.sharePdf:
-        await orderVm.shareInvoice(order: order, user: actor);
+        final res = await orderVm.shareInvoice(order: order, user: actor);
+        if (!res.ok && context.mounted) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            SnackBar(
+              content: Text(
+                res.errorMessage ?? 'No se pudo compartir el comprobante PDF.',
+              ),
+            ),
+          );
+        }
       case _OrderMenuAction.statusPreparing:
         await orderVm.advanceOrderStatus(
           actor: actor,

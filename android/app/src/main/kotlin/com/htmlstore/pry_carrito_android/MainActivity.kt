@@ -3,6 +3,7 @@ package com.htmlstore.pry_carrito_android
 import android.Manifest
 import android.app.Activity
 import android.app.KeyguardManager
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -78,7 +79,7 @@ class MainActivity : FlutterActivity() {
                         val subject = call.argument<String>("subject") ?: "Factura HTMLStore"
                         val text = call.argument<String>("text") ?: ""
                         if (path.isNullOrBlank()) {
-                            result.success(false)
+                            result.success(mapOf("ok" to false, "error" to "Ruta de archivo vacía."))
                         } else {
                             result.success(shareLocalFile(path, mimeType, subject, text))
                         }
@@ -86,7 +87,7 @@ class MainActivity : FlutterActivity() {
                     "openPdfFile" -> {
                         val path = call.argument<String>("path")
                         if (path.isNullOrBlank()) {
-                            result.success(false)
+                            result.success(mapOf("ok" to false, "error" to "Ruta de PDF vacía."))
                         } else {
                             result.success(openLocalPdf(path))
                         }
@@ -502,38 +503,56 @@ class MainActivity : FlutterActivity() {
         mimeType: String,
         subject: String,
         text: String
-    ): Boolean {
+    ): Map<String, Any> {
         return try {
             val file = File(path)
-            if (!file.exists()) return false
+            if (!file.exists() || file.length() <= 0L) {
+                return mapOf("ok" to false, "error" to "El archivo PDF no existe o está vacío.")
+            }
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val intent = Intent(Intent.ACTION_SEND).apply {
                 type = mimeType
                 putExtra(Intent.EXTRA_STREAM, uri)
                 putExtra(Intent.EXTRA_SUBJECT, subject)
                 if (text.isNotBlank()) putExtra(Intent.EXTRA_TEXT, text)
+                clipData = ClipData.newRawUri(subject, uri)
                 addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             }
-            startActivity(Intent.createChooser(intent, subject))
-            true
-        } catch (_: Exception) {
-            false
+            val chooser = Intent.createChooser(intent, subject).apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(chooser)
+            mapOf("ok" to true)
+        } catch (e: Exception) {
+            mapOf(
+                "ok" to false,
+                "error" to (e.localizedMessage ?: "No se pudo compartir el archivo.")
+            )
         }
     }
 
-    private fun openLocalPdf(path: String): Boolean {
+    private fun openLocalPdf(path: String): Map<String, Any> {
         return try {
             val file = File(path)
-            if (!file.exists()) return false
+            if (!file.exists() || file.length() <= 0L) {
+                return mapOf("ok" to false, "error" to "El comprobante PDF no existe o está vacío.")
+            }
             val uri = FileProvider.getUriForFile(this, "$packageName.fileprovider", file)
             val intent = Intent(Intent.ACTION_VIEW).apply {
                 setDataAndType(uri, "application/pdf")
-                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                clipData = ClipData.newRawUri("Comprobante HTMLStore", uri)
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
             }
-            startActivity(intent)
-            true
-        } catch (_: Exception) {
-            false
+            val chooser = Intent.createChooser(intent, "Abrir comprobante PDF").apply {
+                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            startActivity(chooser)
+            mapOf("ok" to true)
+        } catch (e: Exception) {
+            mapOf(
+                "ok" to false,
+                "error" to (e.localizedMessage ?: "No se pudo abrir el comprobante PDF.")
+            )
         }
     }
 }

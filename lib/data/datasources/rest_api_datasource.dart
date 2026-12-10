@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -24,6 +25,22 @@ class RestApiDatasource {
           ? trimmed.substring(0, trimmed.length - 1)
           : trimmed;
     }
+  }
+
+  Future<bool> hasInternetAccess() async {
+    const hosts = ['firebase.google.com', 'google.com'];
+    for (final host in hosts) {
+      try {
+        final result = await InternetAddress.lookup(host)
+            .timeout(const Duration(seconds: 3));
+        if (result.isNotEmpty && result.first.rawAddress.isNotEmpty) {
+          return true;
+        }
+      } catch (e) {
+        debugPrint('[Network] Lookup failed for $host: $e');
+      }
+    }
+    return false;
   }
 
   Future<Map<String, dynamic>?> checkHealth() async {
