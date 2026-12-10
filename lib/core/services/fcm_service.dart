@@ -54,6 +54,7 @@ class FcmService {
   StreamSubscription<RemoteMessage>? _onMessageSub;
   StreamSubscription<RemoteMessage>? _onOpenedSub;
   StreamSubscription<String>? _onTokenRefreshSub;
+  StreamSubscription<String>? _onLegacyTokenSub;
 
   String? _currentToken;
   bool _permissionGranted = false;
@@ -100,20 +101,24 @@ class FcmService {
 
       _onTokenRefreshSub?.cancel();
       _onTokenRefreshSub = messaging.onRegistered.listen((newToken) {
+        if (newToken.isEmpty) return;
         _currentToken = newToken;
         if (!_tokenController.isClosed) {
           _tokenController.add(newToken);
         }
       });
 
-      final pendingToken = messaging.onRegistered.first;
-      await messaging.register();
-      try {
-        _currentToken = await pendingToken.timeout(const Duration(seconds: 3));
-        if (_currentToken != null && !_tokenController.isClosed) {
-          _tokenController.add(_currentToken!);
+      await _onLegacyTokenSub?.cancel();
+      // ignore: deprecated_member_use
+      _onLegacyTokenSub = messaging.onTokenRefresh.listen((newToken) {
+        if (newToken.isEmpty) return;
+        _currentToken = newToken;
+        if (!_tokenController.isClosed) {
+          _tokenController.add(newToken);
         }
-      } catch (_) {}
+      });
+
+      await _resolveFcmToken(messaging);
 
       if (_offersSubscribed) {
         await messaging.subscribeToTopic(AppConstants.fcmOffersTopic);
@@ -185,6 +190,42 @@ class FcmService {
     }
   }
 
+  Future<String?> _resolveFcmToken(FirebaseMessaging messaging) async {
+    if (_currentToken != null && _currentToken!.isNotEmpty) {
+      return _currentToken;
+    }
+    try {
+      // ignore: deprecated_member_use
+      final directToken = await messaging.getToken().timeout(
+            const Duration(seconds: 4),
+          );
+      if (directToken != null && directToken.isNotEmpty) {
+        _currentToken = directToken;
+        if (!_tokenController.isClosed) {
+          _tokenController.add(directToken);
+        }
+        return _currentToken;
+      }
+    } catch (e) {
+      debugPrint('[FCM] getToken fallback error: $e');
+    }
+
+    try {
+      final pending = messaging.onRegistered.first;
+      await messaging.register();
+      final fid = await pending.timeout(const Duration(seconds: 3));
+      if (fid.isNotEmpty) {
+        _currentToken = fid;
+        if (!_tokenController.isClosed) {
+          _tokenController.add(fid);
+        }
+      }
+    } catch (e) {
+      debugPrint('[FCM] register() fallback error: $e');
+    }
+    return _currentToken;
+  }
+
   Future<CloudDiagnosticResult> runDiagnostics() async {
     if (Firebase.apps.isEmpty) {
       return const CloudDiagnosticResult(
@@ -209,11 +250,7 @@ class FcmService {
     }
 
     try {
-      if (_currentToken == null || _currentToken!.isEmpty) {
-        final next = FirebaseMessaging.instance.onRegistered.first;
-        await FirebaseMessaging.instance.register();
-        _currentToken = await next.timeout(const Duration(seconds: 2));
-      }
+      await _resolveFcmToken(FirebaseMessaging.instance);
       final settings = await FirebaseMessaging.instance.getNotificationSettings();
       _permissionGranted =
           settings.authorizationStatus == AuthorizationStatus.authorized ||
@@ -265,6 +302,7 @@ class FcmService {
     _onMessageSub?.cancel();
     _onOpenedSub?.cancel();
     _onTokenRefreshSub?.cancel();
+    _onLegacyTokenSub?.cancel();
     _foregroundController.close();
     _tokenController.close();
   }

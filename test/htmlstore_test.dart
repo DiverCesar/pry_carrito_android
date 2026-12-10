@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -408,5 +410,50 @@ void main() {
     await vm.setHapticsEnabled(false);
     expect(vm.hapticsEnabled, isFalse);
     expect(HapticHelper.enabled, isFalse);
+  });
+
+  test('PdfInvoiceService genera factura con tildes WinAnsi y versión 1.2.2+3', () {
+    expect(AppConstants.appVersion, '1.2.2+3');
+    final user = AppUser(
+      id: 'u1',
+      name: 'César Galarza',
+      email: 'cesar@htmlstore.ec',
+      phone: '0999999999',
+      address: 'Av. Shirys y Nación',
+      role: 'customer',
+      createdAt: DateTime(2026, 12, 10),
+    );
+    final order = Order(
+      id: 'ORD-2026',
+      userId: 'u1',
+      userName: user.name,
+      items: const [
+        OrderItem(
+          productId: 1,
+          productName: 'Edición Pokémon Escarlata',
+          unitPrice: 60.0,
+          quantity: 1,
+        ),
+      ],
+      subtotal: 60.0,
+      iva: 9.0,
+      total: 69.0,
+      status: 'Registrado',
+      deliveryMode: 'Envío a domicilio',
+      createdAt: DateTime(2026, 12, 10, 11, 20),
+      updatedAt: DateTime(2026, 12, 10, 11, 20),
+    );
+
+    final bytes = PdfInvoiceService.buildFallbackBrandedPdfBytes(
+      order: order,
+      user: user,
+      createdAtLabel: '10/12/2026 11:20',
+    );
+    final decoded = latin1.decode(bytes);
+    expect(decoded.startsWith('%PDF-1.4'), isTrue);
+    expect(decoded.contains('/WinAnsiEncoding'), isTrue);
+    expect(decoded.contains('César Galarza'), isTrue);
+    expect(decoded.contains('Edición Pokémon Escarlata'), isTrue);
+    expect(decoded.contains('Envío a domicilio'), isTrue);
   });
 }

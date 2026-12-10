@@ -1,8 +1,8 @@
-# Arquitectura y Diseño Técnico — HTMLStore `v1.2.0` (`pry_carrito_android`)
+# Arquitectura y Diseño Técnico — HTMLStore `v1.2.2` (`pry_carrito_android`)
 
 ## 1. Estructura y Versión del Proyecto
 
-- **Versión:** `1.2.0+2` (`HTMLStore v1.2.0 (Build 2)`)
+- **Versión:** `1.2.2+3` (`HTMLStore v1.2.2 (Build 3)`)
 - **Paquete Android (`applicationId`):** `com.htmlstore.pry_carrito_android`
 - **Arquitectura:** Clean Architecture (`core`, `domain`, `data`, `presentation`, `routes`) + **MVVM (`Provider`)** + **Firebase Cloud (`htmlstore-espe-movil`)**.
 
@@ -11,18 +11,18 @@ lib/
 ├── assets/img/            # Logos, banners PNG, categorías, productos PNG
 ├── core/
 │   ├── constants/
-│   │   └── app_constants.dart      # Versión 1.2.0+2, IVA 15%, estados de pedido, tópico htmlstore_offers
+│   │   └── app_constants.dart      # Versión 1.2.2+3, IVA 15%, estados de pedido, tópico htmlstore_offers
 │   ├── errors/
 │   │   └── app_exception.dart      # ValidationException, AuthException
 │   ├── services/
 │   │   ├── biometric_service.dart
-│   │   ├── fcm_service.dart        # FCM background/foreground, tópico ofertas, diagnóstico Firebase, limpieza caché
+│   │   ├── fcm_service.dart        # FCM background/foreground, respaldo getToken(), tópico ofertas, diagnóstico
 │   │   ├── haptic_helper.dart      # Control centralizado de vibración táctil (Switch en Ajustes)
 │   │   ├── hardware_bridge_service.dart # MethodChannel nativo (Biometría, PDF, Share, Permiso notificaciones)
 │   │   ├── local_db_service.dart   # Puente SQLite local de respaldo
 │   │   ├── location_service.dart   # GPS + Geocoder inverso
 │   │   ├── notification_service.dart # flutter_local_notifications (canal htmlstore_orders_channel)
-│   │   └── pdf_invoice_service.dart # Facturas PDF en getTemporaryDirectory() + FileProvider
+│   │   └── pdf_invoice_service.dart # Facturas PDF nativas (PdfDocument + logo) y fallback WinAnsi en getTemporaryDirectory()
 │   ├── theme/
 │   │   ├── app_theme.dart          # AppTheme.light() y AppTheme.dark() Material 3
 │   │   └── htmlstore_colors.dart   # Grilla 4px (AppSpacing), AppRadius y HtmlStoreColors
@@ -87,7 +87,7 @@ Accesible desde el ícono de engranaje en el `AppBar` de `ProfileView` (`Setting
 2. **Apariencia y experiencia:** Selector de tema (`Sistema`, `Claro`, `Oscuro`) y switch de **Respuesta háptica** (`HapticHelper.enabled`).
 3. **Notificaciones:** Estado en vivo del permiso del sistema con acceso directo a ajustes de Android (`openAppNotificationSettings`) y switch de **Ofertas y promociones** (`subscribeToTopic('htmlstore_offers')`).
 4. **Almacenamiento y datos:** Limpieza de caché y comprobantes PDF temporales en `getTemporaryDirectory()` reportando espacio liberado.
-5. **Estado de la nube y acerca de:** Ping real a servidor Firestore (`Source.server`), indicador verde/rojo (`Conectado a Firebase` / `Sin conexión a la nube`), Project ID, estado de FCM, botón **Copiar token FCM** y versión `HTMLStore v1.2.0 (Build 2)`.
+5. **Estado de la nube y acerca de:** Ping real a servidor Firestore (`Source.server`), indicador verde/rojo (`Conectado a Firebase` / `Sin conexión a la nube`), Project ID, estado de FCM (`getToken()` + `register()`), botón **Copiar token FCM** y versión `HTMLStore v1.2.2 (Build 3)`.
 
 ---
 
@@ -102,18 +102,18 @@ Accesible desde el ícono de engranaje en el `AppBar` de `ProfileView` (`Setting
 | **Tienda** (`ProductCard`) | Pulsación prolongada / `⋮` / `RefreshIndicator` | Menú contextual Cliente/Admin + recarga sincronizada con Firestore | Visibilidad del estado |
 | **Detalle** (`ProductDetailView`) | Swipe horizontal / Toque en foto | `PageView` entre galería + visor ampliado con `InteractiveViewer` (zoom 4x) | Control del usuario |
 | **Carrito** (`CartView`) | Deslizar izquierda (`Dismissible`) | Elimina ítem con `SnackBar` **Deshacer** para restaurar cantidad | Control y recuperación ante errores |
-| **Pedidos** (`OrdersView`) | `⋮` / Pulsación prolongada / Pull-to-refresh | Ver/Compartir PDF (`FileProvider` en `cache/`) y cambio de estado Admin | Consistencia y estándares |
+| **Pedidos** (`OrdersView`) | `⋮` / Pulsación prolongada / Pull-to-refresh | Ver/Compartir PDF nativo UTF-8 con logo HTMLStore (`FileProvider` en `cache/`) y cambio de estado Admin | Consistencia y estándares |
 | **Global** (`MainShellView`) | Botón físico *Atrás* (`PopScope`) | En tabs secundarios regresa a *Tienda*; en *Tienda*, doble toque en 2 s para salir | Prevención de salidas accidentales |
 
 ---
 
 ## 5. Verificación Técnica (Salidas Literales)
 
-### 5.1 Análisis Estático (`flutter analyze --no-pub`)
+### 5.1 Análisis Estático (`dart analyze lib test`)
 
 ```text
-Analyzing pry_carrito_android...                                
-No issues found! (ran in 16.7s)
+Analyzing lib, test...
+No issues found!
 ```
 
 ### 5.2 Pruebas Unitarias y de Widgets (`flutter test --no-pub`)
@@ -126,16 +126,17 @@ No issues found! (ran in 16.7s)
 00:00 +3: ThemeViewModel persiste y restaura ThemeMode
 00:00 +4: AppRoutes valida argumentos obligatorios en /product-detail
 00:00 +5: ProductCard alterna favoritos al doble toque y abre menú contextual
-00:04 +6: OrderViewModel verifica internet real sin depender de 10.0.2.2
-00:04 +7: NotificationViewModel elimina, restaura y marca como leída correctamente
-00:04 +8: ThemeViewModel persiste hapticsEnabled y sincroniza HapticHelper
-00:04 +9: All tests passed!
+00:10 +6: OrderViewModel verifica internet real sin depender de 10.0.2.2
+00:10 +7: NotificationViewModel elimina, restaura y marca como leída correctamente
+00:10 +8: ThemeViewModel persiste hapticsEnabled y sincroniza HapticHelper
+00:10 +9: PdfInvoiceService genera factura con tildes WinAnsi y versión 1.2.2+3
+00:11 +10: All tests passed!
 ```
 
 ### 5.3 Compilación APK Debug (`flutter build apk --debug --no-pub`)
 
 ```text
-Running Gradle task 'assembleDebug'...                           1265.5s
+Running Gradle task 'assembleDebug'...                            378.8s
 ✓ Built build/app/outputs/flutter-apk/app-debug.apk
-177936745 build/app/outputs/flutter-apk/app-debug.apk
+177939061 build/app/outputs/flutter-apk/app-debug.apk
 ```

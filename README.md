@@ -1,8 +1,8 @@
-# HTMLStore Android `v1.2.0` (`pry_carrito_android`)
+# HTMLStore Android `v1.2.2` (`pry_carrito_android`)
 
 ![HTMLStore](lib/assets/img/logo.png)
 
-> *De aquel primer proyecto web hecho a mano hace 3 semestres en `Pry_Carrito_Semi` (y aquel inolvidable easter egg de Gabo), pasando por la migración móvil `pry_carrito_movil`, hasta esta edición nativa Android en Flutter (`v1.2.0+2`) integrada con **Firebase Auth, Google OAuth 2.0, Cloud Firestore y FCM**.*
+> *De aquel primer proyecto web hecho a mano hace 3 semestres en `Pry_Carrito_Semi` (y aquel inolvidable easter egg de Gabo), pasando por la migración móvil `pry_carrito_movil`, hasta esta edición nativa Android en Flutter (`v1.2.2+3`) integrada con **Firebase Auth, Google OAuth 2.0, Cloud Firestore, FCM y Factura PDF Vectorial con logo HTMLStore**.*
 
 ---
 
@@ -14,7 +14,7 @@ Todo el código Dart reside estrictamente dentro de `lib/` siguiendo **Clean Arc
 lib/
 ├── assets/img/            # Logos, banners PNG, categorías, productos PNG y activos locales
 ├── core/
-│   ├── constants/         # Versión 1.2.0+2, IVA (15%), estados de pedido y tópico htmlstore_offers
+│   ├── constants/         # Versión 1.2.2+3, IVA (15%), estados de pedido y tópico htmlstore_offers
 │   ├── errors/            # Excepciones tipadas (ValidationException, AuthException)
 │   ├── services/          # FirebaseMessaging (FCM), GPS/Geocoder, Biometría, Háptica, SQLite y PDF
 │   ├── theme/             # Paleta dual HTMLStore (Claro + Dark Carbón Metálico) y tokens 4px
@@ -35,15 +35,17 @@ lib/
 
 ---
 
-## Novedades de la Versión `v1.2.0`
+## Novedades de la Versión `v1.2.2`
 
 1. **Firebase Real en Producción (`htmlstore-espe-movil`):**
    - **Firebase Auth + Google Sign-In (`google_sign_in 7.2.0`):** Inicio con correo/contraseña, botón *"Continuar con Google"* y recuperación por *"¿Olvidaste tu contraseña?"*.
    - **Cloud Firestore (`users`, `products`, `orders`, `users/{uid}/notifications`, `broadcast_notifications`, `deviceTokens`):** Catálogo, pedidos en vivo (`.snapshots()`) y bandejas privadas sincronizadas con reglas estrictas en `firestore.rules`.
-   - **FCM Segmentado + Tópicos:** Notificaciones privadas dirigidas al usuario dueño del pedido y tópico global `htmlstore_offers` controlable desde Ajustes.
-2. **Pantalla de Perfil Limpia + Ajustes Dedicados (`SettingsView`):**
+   - **FCM Segmentado + Tópicos + Registro Directo:** Obtención garantizada de token mediante `register()` con respaldo automático a `getToken()`, notificaciones privadas por usuario y tópico global `htmlstore_offers`.
+2. **Factura PDF Vectorial con Marca HTMLStore (`MainActivity.kt` + `PdfInvoiceService`):**
+   - Renderizado nativo Android con `PdfDocument`, isotipo `logo.png`, cabecera vino `#8E1C3A`, tarjetas segmentadas de cliente/entrega, tabla de artículos, totales con IVA 15% y soporte UTF-8 / WinAnsi completo para tildes y `ñ`.
+3. **Pantalla de Perfil Limpia + Ajustes Dedicados (`SettingsView`):**
    - En `Perfil`: cabecera de usuario, accesos rápidos (*Mis pedidos*, *Favoritos*, *Direcciones guardadas*, *Ajustes*) e ícono de engranaje superior derecho.
-   - En `Ajustes`: secciones *Cuenta y seguridad*, *Apariencia y experiencia* (tema + háptica), *Notificaciones* (permiso Android + ofertas), *Almacenamiento y datos* (limpiar caché temporal) y *Estado de la nube y acerca de* (ping en vivo a Firestore, proyecto, token FCM copiable y versión `HTMLStore v1.2.0 (Build 2)`).
+   - En `Ajustes`: secciones *Cuenta y seguridad*, *Apariencia y experiencia* (tema + háptica), *Notificaciones* (permiso Android + ofertas), *Almacenamiento y datos* (limpiar caché temporal) y *Estado de la nube y acerca de* (ping en vivo a Firestore, proyecto, token FCM copiable y versión `HTMLStore v1.2.2 (Build 3)`).
 3. **Gramática Gestual Completa (Heurísticas de Nielsen):**
    - **Avisos:** `Dismissible` bidireccional (derecha elimina con *Deshacer* 5s; izquierda navega al pedido sin borrar), toque simple y menú contextual (`⋮` / pulsación prolongada).
    - **Tienda:** Doble toque en tarjeta para favoritos con `AnimatedScale`, pulsación prolongada / `⋮`, y `RefreshIndicator`.

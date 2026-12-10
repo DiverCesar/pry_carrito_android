@@ -7,6 +7,14 @@ import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.pdf.PdfDocument
 import android.hardware.biometrics.BiometricManager
 import android.hardware.biometrics.BiometricPrompt
 import android.location.Geocoder
@@ -23,14 +31,19 @@ import android.os.VibrationEffect
 import android.os.Vibrator
 import android.os.VibratorManager
 import android.provider.Settings
+import android.text.Layout
+import android.text.StaticLayout
+import android.text.TextPaint
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import io.flutter.FlutterInjector
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodChannel
 import java.io.File
+import java.io.FileOutputStream
 import java.util.Locale
 
 class MainActivity : FlutterActivity() {
@@ -100,6 +113,15 @@ class MainActivity : FlutterActivity() {
                     }
                     "openNotificationSettings" -> {
                         result.success(openAppNotificationSettings())
+                    }
+                    "generateBrandedInvoicePdf" -> {
+                        @Suppress("UNCHECKED_CAST")
+                        val args = call.arguments as? Map<String, Any?>
+                        if (args == null) {
+                            result.success(false)
+                        } else {
+                            result.success(generateBrandedInvoicePdf(args))
+                        }
                     }
                     else -> result.notImplemented()
                 }
@@ -581,6 +603,350 @@ class MainActivity : FlutterActivity() {
                 "ok" to false,
                 "error" to (e.localizedMessage ?: "No se pudo abrir el comprobante PDF.")
             )
+        }
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    private fun generateBrandedInvoicePdf(args: Map<String, Any?>): Boolean {
+        val outputPath = args["outputPath"] as? String ?: return false
+        val orderId = args["orderId"] as? String ?: "ORD-000"
+        val createdAtLabel = args["createdAtLabel"] as? String ?: ""
+        val status = args["status"] as? String ?: "Registrado"
+        val deliveryMode = args["deliveryMode"] as? String ?: "Retiro en tienda"
+        val customerName = args["customerName"] as? String ?: "Cliente"
+        val customerEmail = args["customerEmail"] as? String ?: ""
+        val customerPhone = args["customerPhone"] as? String ?: "N/A"
+        val customerAddress = args["customerAddress"] as? String ?: "Retiro en tienda"
+        val subtotal = (args["subtotal"] as? Number)?.toDouble() ?: 0.0
+        val iva = (args["iva"] as? Number)?.toDouble() ?: 0.0
+        val total = (args["total"] as? Number)?.toDouble() ?: 0.0
+        val rawItems = args["items"] as? List<Map<String, Any?>> ?: emptyList()
+
+        val document = PdfDocument()
+        return try {
+            val pageWidth = 595
+            val pageHeight = 842
+            val margin = 36f
+            val contentWidth = pageWidth - (margin * 2)
+
+            val wineColor = Color.parseColor("#8E1C3A")
+            val wineSoft = Color.parseColor("#F5E8EC")
+            val surfaceBg = Color.parseColor("#F7F7F8")
+            val altRowBg = Color.parseColor("#FAFAFC")
+            val borderColor = Color.parseColor("#E6E6EA")
+            val textDark = Color.parseColor("#111114")
+            val textMuted = Color.parseColor("#5C5C66")
+            val white = Color.WHITE
+
+            val pageInfo = PdfDocument.PageInfo.Builder(pageWidth, pageHeight, 1).create()
+            val page = document.startPage(pageInfo)
+            val canvas: Canvas = page.canvas
+
+            val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+            val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1f
+                color = borderColor
+            }
+            val titlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = white
+                textSize = 20f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val subtitlePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#F3D6DF")
+                textSize = 9.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                letterSpacing = 0.08f
+            }
+            val labelPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textMuted
+                textSize = 9.5f
+            }
+            val valuePaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textDark
+                textSize = 10.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val bodyPaint = TextPaint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textDark
+                textSize = 10f
+            }
+
+            // 1. Header Banner HTMLStore Wine
+            val headerTop = margin
+            val headerHeight = 96f
+            val headerRect = RectF(margin, headerTop, pageWidth - margin, headerTop + headerHeight)
+            fillPaint.color = wineColor
+            canvas.drawRoundRect(headerRect, 14f, 14f, fillPaint)
+
+            // Logo asset sobre pastilla blanca
+            val logoBadgeRect = RectF(margin + 16f, headerTop + 18f, margin + 76f, headerTop + 78f)
+            fillPaint.color = white
+            canvas.drawRoundRect(logoBadgeRect, 12f, 12f, fillPaint)
+
+            val assetKey = FlutterInjector.instance().flutterLoader()
+                .getLookupKeyForAsset("lib/assets/img/logo.png")
+            val logoBitmap = try {
+                assets.open(assetKey).use { BitmapFactory.decodeStream(it) }
+            } catch (_: Exception) {
+                null
+            }
+            if (logoBitmap != null) {
+                val scaled = Bitmap.createScaledBitmap(logoBitmap, 44, 44, true)
+                canvas.drawBitmap(scaled, margin + 24f, headerTop + 26f, null)
+            }
+
+            canvas.drawText("HTMLStore", margin + 92f, headerTop + 42f, titlePaint)
+            canvas.drawText("COMPROBANTE ELECTRÓNICO", margin + 92f, headerTop + 60f, subtitlePaint)
+            val subLocPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#F8EBEF")
+                textSize = 9.5f
+            }
+            canvas.drawText("Ecuador · Tienda Gamer & Tecnología", margin + 92f, headerTop + 75f, subLocPaint)
+
+            // Bloque derecho del header: número de orden y fecha
+            val rightHeaderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = white
+                textSize = 12f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.RIGHT
+            }
+            val rightDatePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = Color.parseColor("#F3D6DF")
+                textSize = 9.5f
+                textAlign = Paint.Align.RIGHT
+            }
+            canvas.drawText(orderId, pageWidth - margin - 18f, headerTop + 38f, rightHeaderPaint)
+            canvas.drawText("Emitido: $createdAtLabel", pageWidth - margin - 18f, headerTop + 55f, rightDatePaint)
+
+            // Pill de estado
+            val pillTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = wineColor
+                textSize = 9.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.RIGHT
+            }
+            val statusWidth = pillTextPaint.measureText(status) + 20f
+            val pillRect = RectF(
+                pageWidth - margin - 18f - statusWidth,
+                headerTop + 63f,
+                pageWidth - margin - 18f,
+                headerTop + 82f
+            )
+            fillPaint.color = white
+            canvas.drawRoundRect(pillRect, 10f, 10f, fillPaint)
+            canvas.drawText(status, pageWidth - margin - 28f, headerTop + 76f, pillTextPaint)
+
+            // 2. Tarjetas segmentadas: Cliente + Pedido
+            val cardsTop = headerTop + headerHeight + 18f
+            val gap = 12f
+            val cardW = (contentWidth - gap) / 2f
+
+            val addressLayout = StaticLayout.Builder.obtain(
+                customerAddress,
+                0,
+                customerAddress.length,
+                bodyPaint,
+                (cardW - 28f).toInt()
+            ).setAlignment(Layout.Alignment.ALIGN_NORMAL).setLineSpacing(2f, 1f).build()
+
+            val cardH = maxOf(108f, 82f + addressLayout.height)
+            val leftCard = RectF(margin, cardsTop, margin + cardW, cardsTop + cardH)
+            val rightCard = RectF(margin + cardW + gap, cardsTop, pageWidth - margin, cardsTop + cardH)
+
+            fillPaint.color = surfaceBg
+            canvas.drawRoundRect(leftCard, 10f, 10f, fillPaint)
+            canvas.drawRoundRect(leftCard, 10f, 10f, strokePaint)
+            canvas.drawRoundRect(rightCard, 10f, 10f, fillPaint)
+            canvas.drawRoundRect(rightCard, 10f, 10f, strokePaint)
+
+            val sectionPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = wineColor
+                textSize = 9.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            canvas.drawText("DATOS DEL CLIENTE", leftCard.left + 14f, cardsTop + 20f, sectionPaint)
+            canvas.drawText(customerName, leftCard.left + 14f, cardsTop + 38f, valuePaint)
+            canvas.drawText(customerEmail, leftCard.left + 14f, cardsTop + 53f, labelPaint)
+            canvas.drawText("Tel: $customerPhone", leftCard.left + 14f, cardsTop + 67f, labelPaint)
+            canvas.save()
+            canvas.translate(leftCard.left + 14f, cardsTop + 73f)
+            addressLayout.draw(canvas)
+            canvas.restore()
+
+            canvas.drawText("DETALLES DE ENTREGA", rightCard.left + 14f, cardsTop + 20f, sectionPaint)
+            canvas.drawText("Modalidad: $deliveryMode", rightCard.left + 14f, cardsTop + 39f, valuePaint)
+            canvas.drawText("Estado actual: $status", rightCard.left + 14f, cardsTop + 56f, bodyPaint)
+            canvas.drawText("Moneda: USD (\$)", rightCard.left + 14f, cardsTop + 72f, labelPaint)
+            canvas.drawText("Impuesto aplicado: IVA 15%", rightCard.left + 14f, cardsTop + 88f, labelPaint)
+
+            // 3. Tabla de productos
+            var y = cardsTop + cardH + 22f
+            val tableHeaderRect = RectF(margin, y, pageWidth - margin, y + 28f)
+            fillPaint.color = wineSoft
+            canvas.drawRoundRect(tableHeaderRect, 8f, 8f, fillPaint)
+
+            val thLeft = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = wineColor
+                textSize = 9.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val thRight = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = wineColor
+                textSize = 9.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.RIGHT
+            }
+            canvas.drawText("CANT.", margin + 12f, y + 18f, thLeft)
+            canvas.drawText("PRODUCTO", margin + 58f, y + 18f, thLeft)
+            canvas.drawText("P. UNIT", pageWidth - margin - 92f, y + 18f, thRight)
+            canvas.drawText("SUBTOTAL", pageWidth - margin - 12f, y + 18f, thRight)
+            y += 32f
+
+            val numRightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textDark
+                textSize = 10f
+                textAlign = Paint.Align.RIGHT
+            }
+            val rowDivider = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = borderColor
+                strokeWidth = 0.8f
+            }
+
+            for ((idx, item) in rawItems.withIndex()) {
+                if (y > pageHeight - 190f) break
+                val qty = (item["quantity"] as? Number)?.toInt() ?: 1
+                val name = item["productName"] as? String ?: "Producto"
+                val unitPrice = (item["unitPrice"] as? Number)?.toDouble() ?: 0.0
+                val lineTotal = unitPrice * qty
+
+                val nameLayout = StaticLayout.Builder.obtain(
+                    name,
+                    0,
+                    name.length,
+                    bodyPaint,
+                    290
+                ).setAlignment(Layout.Alignment.ALIGN_NORMAL).setMaxLines(2).build()
+
+                val rowH = maxOf(28f, nameLayout.height + 12f)
+                if (idx % 2 == 1) {
+                    fillPaint.color = altRowBg
+                    canvas.drawRect(margin, y, pageWidth - margin, y + rowH, fillPaint)
+                }
+                canvas.drawText("${qty}x", margin + 14f, y + 18f, bodyPaint)
+                canvas.save()
+                canvas.translate(margin + 58f, y + 7f)
+                nameLayout.draw(canvas)
+                canvas.restore()
+                canvas.drawText(
+                    String.format(Locale.US, "\$%.2f", unitPrice),
+                    pageWidth - margin - 92f,
+                    y + 18f,
+                    numRightPaint
+                )
+                canvas.drawText(
+                    String.format(Locale.US, "\$%.2f", lineTotal),
+                    pageWidth - margin - 12f,
+                    y + 18f,
+                    numRightPaint
+                )
+                y += rowH
+                canvas.drawLine(margin, y, pageWidth - margin, y, rowDivider)
+            }
+
+            // 4. Tarjeta de Totales
+            val summaryTop = maxOf(y + 18f, pageHeight - 195f).coerceAtMost(pageHeight - 160f)
+            val summaryW = 240f
+            val summaryLeft = pageWidth - margin - summaryW
+            val summaryRect = RectF(summaryLeft, summaryTop, pageWidth - margin, summaryTop + 96f)
+            fillPaint.color = surfaceBg
+            canvas.drawRoundRect(summaryRect, 10f, 10f, fillPaint)
+            val wineStroke = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = 1.2f
+                color = wineColor
+            }
+            canvas.drawRoundRect(summaryRect, 10f, 10f, wineStroke)
+
+            val sumLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textMuted
+                textSize = 10.5f
+            }
+            val sumValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textDark
+                textSize = 10.5f
+                textAlign = Paint.Align.RIGHT
+            }
+            val totalLabelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = wineColor
+                textSize = 12.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            }
+            val totalValPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = wineColor
+                textSize = 13.5f
+                typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+                textAlign = Paint.Align.RIGHT
+            }
+
+            canvas.drawText("Subtotal", summaryLeft + 16f, summaryTop + 26f, sumLabelPaint)
+            canvas.drawText(
+                String.format(Locale.US, "\$%.2f", subtotal),
+                summaryRect.right - 16f,
+                summaryTop + 26f,
+                sumValPaint
+            )
+            canvas.drawText("IVA (15%)", summaryLeft + 16f, summaryTop + 46f, sumLabelPaint)
+            canvas.drawText(
+                String.format(Locale.US, "\$%.2f", iva),
+                summaryRect.right - 16f,
+                summaryTop + 46f,
+                sumValPaint
+            )
+            canvas.drawLine(
+                summaryLeft + 16f,
+                summaryTop + 58f,
+                summaryRect.right - 16f,
+                summaryTop + 58f,
+                rowDivider
+            )
+            canvas.drawText("TOTAL PAGADO", summaryLeft + 16f, summaryTop + 80f, totalLabelPaint)
+            canvas.drawText(
+                String.format(Locale.US, "\$%.2f", total),
+                summaryRect.right - 16f,
+                summaryTop + 80f,
+                totalValPaint
+            )
+
+            // 5. Pie de página
+            val footerY = pageHeight - 36f
+            canvas.drawLine(margin, footerY - 14f, pageWidth - margin, footerY - 14f, rowDivider)
+            val footerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = textMuted
+                textSize = 9f
+                textAlign = Paint.Align.CENTER
+            }
+            canvas.drawText(
+                "Gracias por tu compra en HTMLStore · Comprobante electrónico v1.2.2",
+                pageWidth / 2f,
+                footerY,
+                footerPaint
+            )
+
+            document.finishPage(page)
+
+            val outFile = File(outputPath)
+            outFile.parentFile?.mkdirs()
+            FileOutputStream(outFile).use { stream ->
+                document.writeTo(stream)
+                stream.flush()
+            }
+            outFile.exists() && outFile.length() > 0L
+        } catch (_: Exception) {
+            false
+        } finally {
+            document.close()
         }
     }
 }
